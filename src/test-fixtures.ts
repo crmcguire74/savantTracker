@@ -15,6 +15,7 @@ export const makeProject = (patch: Partial<Project>): Project => ({
   phase: '',
   validation: '',
   planLink: '',
+  mondayBoardUrl: '',
   startDate: '',
   originalEndDate: '',
   forecastEndDate: '',

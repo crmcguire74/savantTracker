@@ -20,7 +20,7 @@ Work is organized in three layers:
 
 Each project shows its status, trend, phase, progress, owners, dates, next milestone, key risk, decision and issues.
 
-**Where the data comes from.** The firm's project boards in monday.com feed the tracker. Project managers keep updating monday.com, and the tracker follows. The tracker adds the things monday.com does not hold: issues, decision outcomes, plan links, and each initiative's scope statement, owners and quarters. Admins can also create pillars, initiatives and projects in the tracker, and the tracker creates them in monday.com too. See [section 8](#8-the-tracker-and-mondaycom).
+**Where the data comes from.** The tracker and the firm's project boards in monday.com hold the same projects. Project owners update their projects here, in the tracker, and the tracker saves each change to monday.com for them. Changes made in monday.com still arrive here at the next pull. The tracker also holds things monday.com does not: issues, decision outcomes, plan links, monday.com board links, and each initiative's scope statement, owners and quarters. See [section 8](#8-the-tracker-and-mondaycom).
 
 ## 2. Signing in and finding your way
 
@@ -50,8 +50,8 @@ Your role decides what you see and what you can change. Roles come from Microsof
 | --- | --- | --- |
 | **Viewer** | Anyone who needs to stay informed | Read Portfolio, Board and Timeline. Open projects. Search, filter and export the reports the role is allowed. |
 | **Executive** | Leadership | Everything a Viewer does, plus the Leadership brief, Pillar pace and Workload. Cannot edit. |
-| **Editor** | Project managers and the PMO | Everything an Executive does, plus My work and Admin. Updates projects, decisions and issues. Edits pillar and initiative details: names, scope statement, owners, quarters and which pillar an initiative sits in. |
-| **Admin** | Tracker administrators | Everything an Editor does, plus creating pillars, initiatives and projects, Access, the monday.com sync, backups and pillar order. |
+| **Editor** | Project owners, project managers and the PMO | Everything an Executive does, plus My work and Admin. Updates every project field, decisions and issues. Adds a project to an existing initiative. Edits pillar and initiative details: names, scope statement, owners, quarters and which pillar an initiative sits in. Cannot add pillars or initiatives, or reorder pillars. |
+| **Admin** | Tracker administrators | Everything an Editor does, plus adding pillars and initiatives, Access, the monday.com sync, backups and pillar order. |
 
 These are the defaults. An Admin can open or close individual views for a role on the Access page.
 
@@ -74,14 +74,14 @@ With any filter on, the ledger shows a flat list of every matching project.
 
 Click any project, anywhere, to open its page. It shows:
 
-- status, trend, phase, stale and "decision waiting" tags, and a link to the detailed plan when one is set
+- status, trend, phase, stale and "decision waiting" tags, a link to the detailed plan when one is set, and a **monday.com board** link when the project owner has added one
 - the **phase stepper** with progress
 - scope, next milestone and key risk
 - the **Decision** card: what was asked and what was decided
 - **Issues**
 - owners, schedule (including how many days the forecast has slipped) and recent changes
 
-The breadcrumb at the top returns you to the pillar or initiative. **Open in monday** takes you to the project's item in monday.com.
+The breadcrumb at the top returns you to the pillar or initiative. **Open in monday** takes you to the project's row on its initiative's board in monday.com. The **monday.com board** link, when there is one, opens the project's own board.
 
 ### Board and Timeline
 
@@ -135,8 +135,26 @@ Press `/` and type part of a project, an initiative or a person. Choose a result
 
 **Update my projects**
 1. Open **My work**. Resolve finished issues and replace milestones you have hit.
-2. Open a project that changed and click **Update status**. Set status, trend, phase, progress and next milestone. Changes save as you leave each field.
+2. Open a project that changed and click **Update project**. Change whatever moved: the name, status, trend, phase, validation, progress, next milestone, dependencies, key risk, decision needed, owners, dates, scope and links. Changes save as you leave each field.
 3. On the project page you can also click a step in the phase stepper to move the phase.
+4. On a project marked as linked to monday.com, each change is saved to monday.com first and then here. You do not update monday.com as well.
+5. If a message says monday.com did not take the change, nothing was saved. The message gives the reason (see [section 9](#9-questions-and-problems)).
+
+**Project manager** is a people field in monday.com. Type the name exactly as monday.com shows it. Put commas between several names.
+
+**Add a project to an initiative**
+1. In Portfolio (Ledger), select the pillar and expand the initiative.
+2. Click **+ Add project**. Enter the project name. Business owner, delivery owner and the monday.com board link are optional.
+3. Click **Add project**. The form shows **Saving…** while the tracker creates the project in the initiative's monday.com board (in the **Projects** group) and here.
+4. Open the new project and click **Update project** to fill in status, dates and the rest.
+
+If the initiative or pillar does not exist yet, ask an Admin to add it. Only Admins add pillars and initiatives.
+
+**Link a project to its monday.com board**
+1. In monday.com, open the project's board and copy the address from your browser.
+2. In the tracker, open the project, click **Update project** and scroll to **Scope and plan**.
+3. Paste the address into **monday.com board link** and leave the field. The address must start with `https://`.
+4. A **monday.com board** link now shows beside the status tags on the project page. Clear the field to remove it.
 
 **Request and record a decision**
 1. On the project page, click **Request a decision** and write the question. It appears under **Decisions needed** on Admin and under the **Decisions** filter.
@@ -165,7 +183,7 @@ If someone else changed the same field while you were editing, you are asked to 
 
 A record marked **Linked to monday.com** also changes in monday.com when you change its name, or move an initiative to another pillar. The owners, quarters and scope statement are kept in the tracker only, because monday.com has no place for them. Everyone sees them.
 
-**Deleting.** You can delete only pillars, initiatives and projects that were made in the tracker and are not linked to monday.com. Deleting a pillar also deletes its initiatives and projects, and the change log cannot undo that. Linked records are deleted in monday.com, then removed by an Admin (see Admin, **Remove records monday.com no longer has**).
+**Deleting.** You can delete only pillars, initiatives and projects that are not linked to monday.com. Deleting a pillar also deletes its initiatives and projects, and the change log cannot undo that. Linked records are deleted in monday.com, then removed by an Admin (see Admin, **Remove records monday.com no longer has**).
 
 ### Admin
 
@@ -187,7 +205,7 @@ A pull adds new items and updates changed ones. It never deletes. A deleted item
 4. Read the **To remove** list and tick the box under it to confirm that exact list.
 5. Click **Apply**. A backup is saved first. To undo, restore it from **Backups** in the same dialog or **Import file** in Settings.
 
-**Add a pillar, initiative or project**
+**Add a pillar or an initiative** (Editors can add projects too; see Editor, **Add a project to an initiative**)
 1. In Portfolio (Ledger), use **+** in the Pillars card for a pillar, **+ Initiative** beside the pillar name for an initiative, or expand an initiative and click **+ Add project**.
 2. Fill in the form. Only the name is required. Click **Add**.
 3. While the tracker is connected to monday.com, the tracker creates it there first:
@@ -195,7 +213,7 @@ A pull adds new items and updates changed ones. It never deletes. A deleted item
    - an initiative becomes a folder inside the pillar's folder, with a project board copied from the standard template,
    - a project becomes an item in the initiative's board, in the **Projects** group, with the business and delivery owners filled in.
 4. A message confirms it. If monday.com already had something with the same name in the same place, the tracker links to it instead of making a copy, and says so. If the tracker already has that name in the same place, it refuses and tells you.
-5. Fill in the project's status, dates and the rest in monday.com as usual. The next pull brings them in.
+5. Open a new project and click **Update project** to fill in its status, dates and the rest. Each change is saved to monday.com too.
 
 Without a monday.com connection (a test copy), the record is saved in the tracker only.
 
@@ -227,27 +245,36 @@ Without a monday.com connection (a test copy), the record is saved in the tracke
 
 ## 8. The tracker and monday.com
 
-monday.com owns most project information. The tracker pulls it in. Only structure flows back: new pillars, initiatives and projects an Admin creates in the tracker, pillar and initiative names, and moving an initiative to another pillar.
+The tracker and monday.com hold the same pillars, initiatives and projects, and they are kept the same in both directions.
 
-- **What monday.com supplies:** business owner, delivery owner, project manager, scope, RAG status, trend, phase, validation, progress, start date, original end date, forecast end date, key risk, dependencies, decision needed, next milestone and next milestone date. It also supplies the pillars, initiatives and projects themselves.
-- **What the tracker keeps:** issues, decision outcomes and plan links on projects; the owner of each pillar; and the scope statement, business owner, delivery owner, start quarter and end quarter of each initiative. These live in the tracker's own database and everyone sees them.
-- **Editing project fields.** The monday.com project fields are read-only in the tracker. In **Update project** they are greyed out, and the phase stepper and **Request a decision** are off. Change them in monday.com and the next pull brings them in. **Record the decision**, issues and the plan link stay editable.
-- **Editing pillars and initiatives.** Editors and Admins can change them in the tracker (section 5, Editor). A new name, or a new pillar for an initiative, is sent to monday.com first, so the two stay the same.
-- **Clearing a value.** When someone empties a field in monday.com (for example **Decision Needed** once the decision is made), the next pull empties it in the tracker too. The old value stays in the change log. RAG status, trend and progress are the exception: if they are blank in monday.com, the tracker keeps the last value.
-- **How fresh is it?** The top bar shows **monday data as of** the last good pull. Pulls run automatically on the interval an admin chose, and an Admin can pull right away.
+- **Update in the tracker.** Project owners update their projects here. When you save a change on a project linked to monday.com, the tracker writes it to monday.com first and then saves it here. If monday.com does not take the change, nothing is saved and a message tells you why.
+- **What is saved to monday.com:** the project name, business owner, delivery owner, project manager, scope, RAG status, trend, phase, validation, progress, start date, original end date, forecast end date, key risk, dependencies, decision needed, next milestone and next milestone date. Also new projects, initiatives and pillars, pillar and initiative names, and moving an initiative to another pillar.
+- **What the tracker keeps to itself:** issues, decision outcomes, plan links and monday.com board links on projects; the owner of each pillar; and the scope statement, business owner, delivery owner, start quarter and end quarter of each initiative. monday.com has no place for these. They live in the tracker's own database and everyone sees them.
+- **Changes made in monday.com.** They still count. The next pull brings them here. If the same field is changed in both places between two pulls, the most recent save to monday.com wins and the change log keeps the other value.
+- **Who can do what.** Editors (project owners) update projects and add a project to an existing initiative. Admins also add pillars and initiatives and set the pillar order.
+- **Clearing a value.** Empty a field here and the tracker empties it in monday.com. Empty a field in monday.com (for example **Decision Needed** once the decision is made) and the next pull empties it here. The old value stays in the change log. RAG status, trend and progress are the exception: if they are blank in monday.com, the tracker keeps the last value.
+- **How fresh is it?** Your own saves show at once. The top bar shows **monday data as of** the last good pull, which is when changes made in monday.com last came in. Pulls run automatically on the interval an admin chose, and an Admin can pull right away.
 - **A project shows twice.** It was deleted or re-created in monday.com. Ask an Admin to remove the old record (section 5, Admin).
-- **Something looks wrong.** If a project is missing or a value is stale, check monday.com first. A value that vanished was most likely cleared in monday.com; the change log shows a "monday sync" line with the old value. If the data is old, ask an Admin to pull.
-- **Test copies.** On a test copy (a **LOCAL** badge) nothing is locked and the data may come from a saved file.
+- **Something looks wrong.** Open the project's change log. It shows who changed each value and when; a line marked "monday sync" came from monday.com. If the data is old, ask an Admin to pull.
+- **Test copies.** On a test copy (a **LOCAL** badge) nothing is sent to monday.com and the data may come from a saved file.
 
 ## 9. Questions and problems
 
-**I cannot edit anything.** Your role is Viewer or Executive, or the field comes from monday.com. The top bar shows **View only** when your role cannot edit. To get Editor, ask the group owner to add you to the Editors group.
+**I cannot edit anything.** Your role is Viewer or Executive. The top bar shows **View only** when your role cannot edit. To get Editor, ask the group owner to add you to the Editors group.
 
-**I cannot add a pillar, initiative or project.** Only Admins can. Editors can edit the details of existing pillars and initiatives.
+**I cannot add a pillar or an initiative.** Only Admins can. Editors can add a project to an existing initiative and edit the details of existing pillars and initiatives.
 
 **My save says "monday.com refused the change".** The tracker could not make the change in monday.com, so it saved nothing. Try again later, or ask an Admin to check the monday.com connection.
 
-**A decision (or risk) disappeared.** Someone cleared it in monday.com. Open the project's change log to see the old value.
+**My save says "monday.com has no option for ...".** The matching column on that project's monday.com board does not have the choice you picked (for example a phase). Pick another value, or ask an Admin to add the option in monday.com. Nothing was saved.
+
+**My save says "... is not a monday.com user".** Project manager is a people field in monday.com. Type the name exactly as monday.com shows it, with commas between several names.
+
+**A message says the field "was saved in WiseTrack only".** That project's monday.com board has no column for the field. Your value is safe here. Tell an Admin if it should also show in monday.com.
+
+**A message says "Refresh WiseTrack and make the change again".** Your page was opened before an update to the tracker. Refresh the page and repeat the change.
+
+**A decision (or risk) disappeared.** Someone cleared it, here or in monday.com. Open the project's change log to see who and the old value.
 
 **I see "no role".** You are not in any tracker group. Ask for access, then sign out and in.
 
@@ -265,7 +292,8 @@ monday.com owns most project information. The tracker pulls it in. Only structur
 
 ## 10. Best practices
 
-- Keep owners, status and next milestone current in monday.com. That is where updates start.
+- Keep owners, status and next milestone current in the tracker. The tracker passes each update to monday.com, so one update is enough.
+- Add the monday.com board link to each project that has its own board, so anyone can get from the status to the detail.
 - Record decisions in the tracker when they are made, so the list of waiting decisions stays true.
 - Log blockers as issues, with a severity, and resolve them when done.
 - Export a backup before any large import or restore.
@@ -289,5 +317,5 @@ The full glossary is in **Help, Glossary** inside the tracker. The short version
 | Slip | How many days the forecast end is later than the original end |
 | Change log | The record of every edit, with restore |
 | Role | Admin, Editor, Executive or Viewer |
-| Managed in monday.com | A project field that comes from monday.com. Change it there |
-| Linked to monday.com | A pillar, initiative or project that also exists in monday.com. Renames and moves made in the tracker are sent there |
+| monday.com board link | A link on a project to its own board in monday.com. Pasted in by the project owner |
+| Linked to monday.com | A pillar, initiative or project that also exists in monday.com. Changes saved in the tracker are sent there first |

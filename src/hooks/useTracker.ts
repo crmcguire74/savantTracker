@@ -14,7 +14,7 @@ import { TrackerRepository, bundledSnapshot, type SyncInfo } from '../data/repos
 import { decideDatasetOffer, readMarker, writeMarker, type DatasetOffer } from '../data/dataset'
 import { createMondaySync, type MondaySyncApi } from '../data/mondaySync'
 import { createStructureApi, type StructureApi } from '../data/structureApi'
-import { ownedByMonday, ownedMessage, structureLocked, structureMessage } from '../data/ownership'
+import { pushesToMonday, safeWebUrl, structureLocked, structureMessage } from '../data/ownership'
 import type { AppFile } from '../data/appfile'
 import { downloadAppFile, loadAppFile } from '../lib/file-io'
 import { orderState, type PillarOrder } from '../lib/pillarOrder'
@@ -55,6 +55,8 @@ export interface NewProjectInput {
   title: string
   businessOwner: string
   executionOwner: string
+  /** Address of the project's own board on monday.com. Optional; kept in the tracker only. */
+  mondayBoardUrl?: string
 }
 
 /** Fields an editor may change on an initiative. Name and pillar also change monday when linked. */
@@ -243,6 +245,26 @@ export function useTracker(identity: Identity, canWrite = true, canAdmin = false
     [],
   )
 
+  // ── write-back to monday ──────────────────────────────────────────────
+  // While monday is live, a change to a linked pillar, initiative or project goes through the
+  // server: it writes monday first and the tracker second (structureApi.ts), so the two stay in
+  // step and the next pull finds the record already linked and adds no copy.
+  const structureApi: StructureApi = useMemo(() => createStructureApi({ apiBase: apiBaseUrl(), headers: apiHeaders }), [])
+
+  /** Pulls the state the server just wrote, so the screen shows it before the live stream does. */
+  const reloadState = useCallback(async () => {
+    const fresh = await repository.readState()
+    if (fresh) {
+      setState(fresh)
+      stateRef.current = fresh
+    }
+  }, [repository])
+
+  const failNotice = useCallback(
+    (error: unknown) => flash({ tone: 'error', message: error instanceof Error ? error.message : 'monday.com did not accept the change.' }, 9000),
+    [flash],
+  )
+
   // ── project field editing (with conflict detection) ───────────────────
   const commitField = useCallback(
     async (
@@ -254,8 +276,28 @@ export function useTracker(identity: Identity, canWrite = true, canAdmin = false
     ) => {
       const project = base.projects.find((candidate) => candidate.id === projectId)
       if (!project) return
-      if (ownedByMonday(project, field, runtimeInfo().mondayLive)) {
-        flash({ tone: 'info', message: ownedMessage(FIELD_LABELS[field] ?? field) })
+      if (!canWriteRef.current) {
+        flash({ tone: 'error', message: 'You have view-only access to this tracker.' })
+        return
+      }
+      if (field === 'mondayBoardUrl' && String(value).trim() && !safeWebUrl(String(value))) {
+        flash({ tone: 'error', message: 'The monday.com board link must be a web address that starts with https://.' })
+        return
+      }
+
+      // Linked project while monday is live: the server writes monday first, then the tracker and
+      // the change log. A refusal from monday leaves both untouched and the toast says why.
+      if (pushesToMonday(project, field, runtimeInfo().mondayLive)) {
+        try {
+          const saved = await structureApi.updateProject(projectId, { [field]: value })
+          await reloadState()
+          if (saved.trackerOnly?.length) {
+            flash({ tone: 'info', message: `${FIELD_LABELS[field] ?? field} was saved in WiseTrack only: this project's monday.com board has no column for it.` }, 9000)
+          }
+        } catch (error) {
+          await reloadState().catch(() => undefined)
+          failNotice(error)
+        }
         return
       }
 
@@ -280,27 +322,23 @@ export function useTracker(identity: Identity, canWrite = true, canAdmin = false
         })
       }
     },
-    [persist, appendLog, stamp, flash],
+    [persist, appendLog, stamp, flash, structureApi, reloadState, failNotice],
   )
 
   const updateProjectField = useCallback(
     async (projectId: string, field: ProjectFieldKey, value: ProjectFieldValue, baseline: ProjectFieldValue) => {
       const fresh = (await repository.readState()) ?? stateRef.current
       const live = fresh.projects.find((candidate) => candidate.id === projectId)
-      if (ownedByMonday(live, field, runtimeInfo().mondayLive)) {
-        flash({ tone: 'info', message: ownedMessage(FIELD_LABELS[field] ?? field) })
-        return
-      }
-      const liveValue = (live ? live[field] : baseline) as ProjectFieldValue
+      const liveValue = ((live ? live[field] : baseline) ?? '') as ProjectFieldValue
 
       // Someone changed this field to a third value while the field was open.
-      if (liveValue !== baseline && liveValue !== value) {
+      if (liveValue !== (baseline ?? '') && liveValue !== value) {
         setConflict({ projectId, field, mine: value, theirs: liveValue })
         return
       }
       await commitField(fresh, projectId, field, value, liveValue)
     },
-    [repository, commitField, flash],
+    [repository, commitField],
   )
 
   const resolveConflict = useCallback(
@@ -330,27 +368,10 @@ export function useTracker(identity: Identity, canWrite = true, canAdmin = false
   )
 
   // ── structure ─────────────────────────────────────────────────────────
-  // Creating pillars, initiatives and projects is for admins. Editing names, owners, quarters, the
-  // scope statement and an initiative's pillar is for admins and editors.
-  // While monday is live the server writes monday first and the tracker second (structureApi.ts),
-  // so the next pull finds the record already linked and adds no copy. In test mode, and for records
-  // the tracker made before monday was connected, the change is saved here as before.
-  const structureApi: StructureApi = useMemo(() => createStructureApi({ apiBase: apiBaseUrl(), headers: apiHeaders }), [])
-
-  /** Pulls the state the server just wrote, so the screen shows it before the live stream does. */
-  const reloadState = useCallback(async () => {
-    const fresh = await repository.readState()
-    if (fresh) {
-      setState(fresh)
-      stateRef.current = fresh
-    }
-  }, [repository])
-
-  const failNotice = useCallback(
-    (error: unknown) => flash({ tone: 'error', message: error instanceof Error ? error.message : 'monday.com did not accept the change.' }, 9000),
-    [flash],
-  )
-
+  // Creating pillars and initiatives is for admins. Editors (project owners) add projects to an
+  // existing initiative and edit projects, and may edit names, owners, quarters, the scope statement
+  // and an initiative's pillar. In test mode, and for records the tracker made before monday was
+  // connected, the change is saved here; otherwise it goes through the server (see above).
   const requireAdmin = useCallback(
     (what: string): boolean => {
       if (canAdminRef.current) return true
@@ -565,7 +586,16 @@ export function useTracker(identity: Identity, canWrite = true, canAdmin = false
 
   const addProject = useCallback(
     async (initiativeId: string, input: NewProjectInput): Promise<string | undefined> => {
-      if (!input.title.trim() || !requireAdmin('projects')) return undefined
+      if (!input.title.trim()) return undefined
+      if (!canWriteRef.current) {
+        flash({ tone: 'error', message: 'You have view-only access to this tracker.' })
+        return undefined
+      }
+      const mondayBoardUrl = (input.mondayBoardUrl ?? '').trim()
+      if (mondayBoardUrl && !safeWebUrl(mondayBoardUrl)) {
+        flash({ tone: 'error', message: 'The monday.com board link must be a web address that starts with https://.' })
+        return undefined
+      }
       if (runtimeInfo().mondayLive) {
         try {
           const created = await structureApi.createProject({
@@ -573,6 +603,7 @@ export function useTracker(identity: Identity, canWrite = true, canAdmin = false
             title: input.title.trim(),
             businessOwner: input.businessOwner.trim(),
             executionOwner: input.executionOwner.trim(),
+            mondayBoardUrl,
           })
           await reloadState()
           createdNotice('Project', input.title.trim(), created)
@@ -595,6 +626,7 @@ export function useTracker(identity: Identity, canWrite = true, canAdmin = false
         phase: '',
         validation: '',
         planLink: '',
+        mondayBoardUrl,
         startDate: '',
         originalEndDate: '',
         forecastEndDate: '',
@@ -622,7 +654,43 @@ export function useTracker(identity: Identity, canWrite = true, canAdmin = false
       })
       return project.id
     },
-    [persist, appendLog, requireAdmin, structureApi, reloadState, createdNotice, failNotice],
+    [persist, appendLog, flash, structureApi, reloadState, createdNotice, failNotice],
+  )
+
+  /** Renames a project. On a linked project while monday is live, the monday item is renamed first. */
+  const renameProject = useCallback(
+    async (id: string, title: string): Promise<boolean> => {
+      const base = stateRef.current
+      const before = base.projects.find((project) => project.id === id)
+      const name = title.trim()
+      if (!before || name === before.title) return false
+      if (!canWriteRef.current) {
+        flash({ tone: 'error', message: 'You have view-only access to this tracker.' })
+        return false
+      }
+      if (!name) {
+        flash({ tone: 'error', message: 'A project needs a name.' })
+        return false
+      }
+      if (pushesToMonday(before, 'title', runtimeInfo().mondayLive)) {
+        try {
+          await structureApi.updateProject(id, { title: name })
+          await reloadState()
+          return true
+        } catch (error) {
+          failNotice(error)
+          return false
+        }
+      }
+      const next: TrackerState = {
+        ...base,
+        projects: base.projects.map((project) => (project.id === id ? { ...project, title: name, ...stamp(project) } : project)),
+      }
+      if (!(await persist(next))) return false
+      await appendLog({ projectId: id, projectTitle: name, field: 'Title', fieldKey: '', oldValue: before.title, newValue: name })
+      return true
+    },
+    [persist, appendLog, stamp, flash, structureApi, reloadState, failNotice],
   )
 
   const deleteProject = useCallback(
@@ -976,6 +1044,7 @@ export function useTracker(identity: Identity, canWrite = true, canAdmin = false
       updateInitiative,
       deleteInitiative,
       addProject,
+      renameProject,
       deleteProject,
       addIssue,
       toggleIssue,

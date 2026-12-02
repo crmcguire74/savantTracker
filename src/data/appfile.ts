@@ -112,6 +112,7 @@ function normalizeProject(raw: unknown, index: number, warnings: string[]): Proj
     phase: migratePhase(source.phase),
     validation: oneOf(source.validation, VALIDATION_VALUES, ''),
     planLink: str(source.planLink),
+    mondayBoardUrl: str(source.mondayBoardUrl),
     startDate: str(source.startDate),
     originalEndDate: str(source.originalEndDate),
     forecastEndDate: str(source.forecastEndDate),
@@ -252,6 +253,7 @@ export function upgradeState(state: TrackerState): TrackerState {
     (project) =>
       !('validation' in project) ||
       !('dependencies' in project) ||
+      !('mondayBoardUrl' in project) ||
       migratePhase(project.phase) !== project.phase,
   )
   if (!stale) return state

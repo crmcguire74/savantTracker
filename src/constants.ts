@@ -64,6 +64,7 @@ export const FIELD_LABELS: Record<ProjectFieldKey, string> = {
   projectManager: 'Project manager',
   scope: 'Scope',
   planLink: 'Plan link',
+  mondayBoardUrl: 'monday.com board link',
   startDate: 'Start date',
   originalEndDate: 'Original end date',
   forecastEndDate: 'Forecast end date',

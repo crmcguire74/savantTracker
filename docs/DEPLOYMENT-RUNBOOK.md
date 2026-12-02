@@ -415,7 +415,7 @@ If either answer is no, fix it before Step 9, or everyone is locked out.
 
 1. Invite `svc-monday-tracker@savantwealth.com` as a **Member**. It does not need an admin seat.
 2. Open the workspace **Savant Strategic Initiatives**. Add the account to the workspace itself, not to single boards.
-3. Give it edit rights in the workspace, not view only. Since Nov 2026 the tracker writes back as this account: when an Admin adds a pillar, initiative or project in the tracker, or someone renames a pillar or initiative, the tracker creates or renames the folder, copies a project board, or creates the item in monday.com. With view-only rights those changes fail with "monday.com refused the change" and nothing is saved.
+3. Give it edit rights in the workspace, not view only. Since Nov 2026 the tracker writes back as this account: when an Admin adds a pillar or initiative, an Admin or Editor adds a project, or someone renames a pillar or initiative, the tracker creates or renames the folder, copies a project board, or creates the item in monday.com. Since Dec 2026 every project update made in the tracker (status, dates, owners, text) is also written to the item in monday.com as this account, and it looks up monday.com users by name for the Project Manager column. With view-only rights those changes fail with "monday.com refused the change" and nothing is saved.
 4. Optional: in the web app's Environment variables, set `MONDAY_REGISTER_TEMPLATE_BOARD_ID` to the id of a clean project register board. New initiatives copy that board. Without it, the tracker copies the board of an existing initiative.
 
 ### 6.2 Sign in once as the service account
@@ -820,8 +820,8 @@ You do not need this to follow the steps.
 
 | Role | Can do |
 |---|---|
-| Tracker.Admin | Everything, including the monday sync and access settings |
-| Tracker.Editor | View and edit all projects, initiatives and pillars. Sees the Admin page, cannot run the sync |
+| Tracker.Admin | Everything, including adding pillars and initiatives, the pillar order, the monday sync and access settings |
+| Tracker.Editor | Project owners. View and edit all projects, initiatives and pillars, and add a project to an existing initiative. Cannot add pillars or initiatives, reorder pillars or run the sync. Sees the Admin page |
 | Tracker.Executive | View the tracker and executive reports, cannot change anything |
 | Tracker.Viewer | View only |
 

@@ -1,15 +1,16 @@
-// 🏗️ The browser's handle on structure write-back (server/monday/writeback.js).
+// 🏗️ The browser's handle on write-back (server/monday/writeback.js).
 //
-// While the server pulls live from monday, a new pillar, initiative or project, a rename, or moving
-// an initiative to another pillar goes through the server: it changes monday first, then saves the
-// tracker record already linked, so the next pull finds it and adds no copy. Fields monday has no
-// property for (pillar owner; initiative scope statement, owners and quarters) travel in the same
-// call and are stored in the tracker only.
+// While the server pulls live from monday, a new pillar, initiative or project, a rename, moving an
+// initiative to another pillar, or a project field update goes through the server: it changes
+// monday first, then saves the tracker record already linked, so the next pull finds it and adds no
+// copy. Fields monday has no property for (pillar owner; initiative scope statement, owners and
+// quarters; a project's plan link, decision made and monday.com board link) are stored in the
+// tracker only.
 //
 // Nothing here talks to React. useTracker decides when to call it (live and linked) and when to
 // save in the browser instead (test mode, or a record the tracker made before monday was connected).
 
-import type { Initiative, Pillar } from '../types'
+import type { Initiative, Pillar, Project, ProjectFieldKey } from '../types'
 
 export class StructureRequestError extends Error {
   readonly status: number
@@ -32,7 +33,12 @@ export interface CreatedRecord {
 export interface UpdatedRecord {
   id: string
   pushedToMonday: boolean
+  /** Project updates: synced fields saved in the tracker only, because the monday board has no column for them. */
+  trackerOnly?: string[]
 }
+
+/** A project's title and any of its editable fields. */
+export type ProjectInput = Partial<Pick<Project, ProjectFieldKey | 'title'>>
 
 export type PillarInput = Partial<Pick<Pillar, 'title' | 'owner'>>
 export type InitiativeInput = Partial<
@@ -44,7 +50,8 @@ export interface StructureApi {
   updatePillar(id: string, input: PillarInput): Promise<UpdatedRecord>
   createInitiative(input: InitiativeInput & { pillarId: string; title: string }): Promise<CreatedRecord>
   updateInitiative(id: string, input: InitiativeInput): Promise<UpdatedRecord>
-  createProject(input: { initiativeId: string; title: string; businessOwner: string; executionOwner: string }): Promise<CreatedRecord>
+  createProject(input: { initiativeId: string; title: string; businessOwner: string; executionOwner: string; mondayBoardUrl?: string }): Promise<CreatedRecord>
+  updateProject(id: string, input: ProjectInput): Promise<UpdatedRecord>
 }
 
 export interface StructureApiDeps {
@@ -82,5 +89,6 @@ export function createStructureApi(deps: StructureApiDeps = {}): StructureApi {
     createInitiative: (input) => call('initiatives', 'POST', input),
     updateInitiative: (initiativeId, input) => call(`initiatives/${id(initiativeId)}`, 'PATCH', input),
     createProject: (input) => call('projects', 'POST', input),
+    updateProject: (projectId, input) => call(`projects/${id(projectId)}`, 'PATCH', input),
   }
 }

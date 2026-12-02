@@ -147,17 +147,18 @@ export const GUIDES: RoleGuide[] = [
   },
   {
     role: 'editor',
-    who: 'You are a project manager or in the PMO. You keep project information current.',
+    who: 'You are a project owner, a project manager or in the PMO. You keep project information current.',
     can: [
       'Everything an Executive sees, plus My work and Admin.',
-      'Update project status, trend, phase, progress, dates, risk, decisions and issues.',
+      'Update every project field here: status, trend, phase, progress, owners, dates, scope, milestone, risk, decisions and issues. On a project linked to monday.com, each change is saved to monday.com too.',
+      'Add a project to an existing initiative, and paste in the link to its monday.com board.',
       'Edit pillar names and owners, and initiative names, scope statements, owners, quarters and pillar. Name and pillar changes also go to monday.com.',
       'Delete projects, initiatives and pillars that were made in the tracker and are not linked to monday.com.',
       'Restore an earlier value from the change log, and import or export data.',
     ],
     cannot: [
-      'Change project fields that come from monday.com while the sync is live. Change them in monday.com.',
-      'Add pillars, initiatives or projects. Only an Admin can.',
+      'Add pillars or initiatives, or change the pillar order. Only an Admin can.',
+      'Delete a project that is linked to monday.com. Remove it in monday.com and ask an Admin to clear it here.',
       'Change who can see which views. Only an Admin can.',
     ],
     workflows: [
@@ -168,8 +169,32 @@ export const GUIDES: RoleGuide[] = [
         steps: [
           { text: 'Open My work. It lists the projects you own as business owner, delivery owner or project manager.', link: { module: 'work', label: 'Open My work' } },
           { text: 'If the page asks who you are, pick your name once. Use Not you? if it chose wrong.' },
-          { text: 'Open a project and click Update status. Set the status, trend, phase, progress and next milestone.' },
-          { text: 'Changes save as you leave each field. Check the recent changes list to confirm.' },
+          { text: 'Open a project and click Update project. Set the status, trend, phase, progress, next milestone, dates, owners and anything else that changed.' },
+          { text: 'Changes save as you leave each field. On a project linked to monday.com, each change goes to monday.com first, so you do not update it there as well.' },
+          { text: 'If a message says monday.com did not take the change, nothing was saved. Read the reason, fix it and try again. Check the recent changes list to confirm.' },
+        ],
+      },
+      {
+        id: 'editor-add-project',
+        title: 'Add a project to an initiative',
+        when: 'New work starts under an initiative that already exists.',
+        steps: [
+          { text: 'Open Portfolio (Ledger), select the pillar and expand the initiative.', link: { module: 'portfolio', label: 'Open Portfolio' } },
+          { text: 'Click + Add project. Enter the project name. The owners and the monday.com board link are optional.' },
+          { text: 'Click Add project. The form shows Saving… while the project is created in the initiative\'s monday.com board and in the tracker.' },
+          { text: 'Open the new project and click Update project to fill in status, dates and the rest.' },
+          { text: 'If the initiative or pillar you need does not exist yet, ask an Admin to add it.' },
+        ],
+      },
+      {
+        id: 'editor-board-link',
+        title: 'Link a project to its monday.com board',
+        when: 'The project has its own working board in monday.com and people should be able to open it from here.',
+        steps: [
+          { text: 'In monday.com, open the project board and copy its address from the browser.' },
+          { text: 'In the tracker, open the project and click Update project. Scroll to Scope and plan.' },
+          { text: 'Paste the address into monday.com board link and leave the field. It must start with https://.' },
+          { text: 'A monday.com board link now shows beside the status tags on the project page. Clear the field to remove it.' },
         ],
       },
       {
@@ -231,13 +256,13 @@ export const GUIDES: RoleGuide[] = [
     can: [
       'Everything an Editor does.',
       'Open Access to choose which roles see which views and reports.',
-      'Add pillars, initiatives and projects. While monday.com is connected they are created there too.',
+      'Add pillars and initiatives. (Editors can add projects; only Admins add pillars and initiatives.) While monday.com is connected they are created there too.',
       'Run the monday.com sync, set automatic pulls and take backups.',
       'Reorder pillars, and restore or import a backup file.',
     ],
     cannot: [
       'Add people to roles. That is done in Microsoft Entra, by adding people to the SG-Tracker groups.',
-      'Change project fields in monday.com from the tracker. Only new records, names and an initiative\'s pillar are sent to monday.com.',
+      'Delete a record that is linked to monday.com from here. Remove it in monday.com, then use Remove records monday.com no longer has.',
     ],
     workflows: [
       {
@@ -249,7 +274,7 @@ export const GUIDES: RoleGuide[] = [
           { text: 'Enter the name and any details, then click Add. The form shows Saving… until monday.com and the tracker both have it.' },
           { text: 'A pillar becomes a folder in monday.com, an initiative a folder with its own project board, and a project an item in the Projects group of that board.' },
           { text: 'If monday.com already has that name in the same place, the tracker links to it instead of making a copy. If the tracker already has it, you are told.' },
-          { text: 'Fill in project status and dates in monday.com. The next pull brings them in.' },
+          { text: 'Open the new project and click Update project to fill in status, dates and the rest. Each change is saved to monday.com too.' },
         ],
       },
       {
@@ -320,13 +345,28 @@ export const FAQ: Faq[] = [
     tags: ['edit', 'read only', 'permission', 'role', 'view only'],
   },
   {
-    q: 'Why does a field say it comes from monday.com?',
-    a: 'While the monday.com sync is live, monday.com owns most project fields. Change them in monday.com and the next pull brings them here. In Update project those fields are greyed out, and the phase stepper and Request a decision are off. The tracker keeps issues, decision outcomes and plan links, the pillar owner, and each initiative\'s scope statement, owners and quarters. Pillar and initiative names can be edited here; the change goes to monday.com first.',
-    tags: ['monday', 'locked', 'read only', 'managed'],
+    q: 'Do I update my project here or in monday.com?',
+    a: 'Here. Open the project, click Update project and change what you need. On a project linked to monday.com the tracker saves each change to monday.com first, then here, so both always match. You do not need to update monday.com as well. Issues, the decision made, the plan link and the monday.com board link are kept in the tracker only.',
+    tags: ['monday', 'update', 'edit', 'locked', 'read only', 'managed', 'project owner'],
+  },
+  {
+    q: 'My change was not saved and the message mentions monday.com. What now?',
+    a: 'The tracker writes to monday.com first and saves nothing if monday.com says no. The message gives the reason. "No option for" means the monday.com column does not have that choice: pick another value or ask an Admin to add it in monday.com. "Is not a monday.com user" appears on Project manager: type the name exactly as monday.com shows it, with commas between several people. Anything else: try again in a minute, then tell an Admin.',
+    tags: ['monday', 'refused', 'error', 'save', 'project manager', 'option'],
+  },
+  {
+    q: 'What is the monday.com board link on a project?',
+    a: 'A link to the project\'s own board in monday.com. Paste the board address in Update project, under Scope and plan, or when you add the project. It shows as a monday.com board link on the project page. It is kept in the tracker only. Open in monday is a different button: it opens the project\'s row on the initiative\'s board.',
+    tags: ['monday', 'board', 'link', 'url', 'address'],
+  },
+  {
+    q: 'Can I add a project?',
+    a: 'Yes, if you are an Editor or Admin. Expand the initiative in Portfolio and click + Add project. Only Admins can add pillars and initiatives, or change the pillar order.',
+    tags: ['add', 'create', 'project', 'initiative', 'pillar', 'permission', 'project owner'],
   },
   {
     q: 'A decision or risk disappeared from a project. Why?',
-    a: 'Someone cleared that field in monday.com, usually because it was resolved. The next pull clears it here too. The project\'s change log shows the old value on a "monday sync" line. RAG status, trend and progress never clear this way: if they are blank in monday.com, the tracker keeps the last value.',
+    a: 'Someone cleared that field, here or in monday.com, usually because it was resolved. A field cleared in monday.com is cleared here at the next pull. The project\'s change log shows who cleared it and the old value (a "monday sync" line when it came from monday.com). RAG status, trend and progress never clear this way: if they are blank in monday.com, the tracker keeps the last value.',
     tags: ['decision', 'cleared', 'blank', 'empty', 'monday', 'missing'],
   },
   {
@@ -356,8 +396,8 @@ export const FAQ: Faq[] = [
   },
   {
     q: 'Does the tracker change anything in monday.com?',
-    a: 'No. The sync only reads. monday.com is the source of truth for the fields it supplies.',
-    tags: ['monday', 'write', 'one way'],
+    a: 'Yes. A project update, a new project, initiative or pillar, a rename, or moving an initiative is saved to monday.com first and then here. Changes made in monday.com come here at the next pull. The tracker never deletes anything in monday.com.',
+    tags: ['monday', 'write', 'two way', 'both ways'],
   },
   {
     q: 'Why is a project marked Stale?',
@@ -455,14 +495,14 @@ export const GLOSSARY: Term[] = [
   { term: 'My work', meaning: 'The decisions, issues and milestones on projects you own.' },
   { term: 'Change log', meaning: 'A record of every edit: what changed, who changed it, when, and the old and new values. Editors can restore an earlier value.' },
   { term: 'Role', meaning: 'What you may do and see: Admin, Editor, Executive or Viewer. Roles come from Microsoft Entra groups.' },
-  { term: 'Admin', meaning: 'Can do everything, including adding pillars, initiatives and projects, and decides which roles see which views on the Access page.' },
-  { term: 'Editor', meaning: 'Project managers and the PMO. Can update projects and edit pillar and initiative details.' },
+  { term: 'Admin', meaning: 'Can do everything, including adding pillars and initiatives and ordering pillars, and decides which roles see which views on the Access page.' },
+  { term: 'Editor', meaning: 'Project owners, project managers and the PMO. Can update projects, add a project to an existing initiative, and edit pillar and initiative details. Cannot add pillars or initiatives.' },
   { term: 'Executive', meaning: 'Leadership. Reads everything, including executive reports. Cannot edit.' },
   { term: 'Viewer', meaning: 'Reads the portfolio. Cannot edit.' },
   { term: 'Access', meaning: 'The admin page where each role is granted or denied each view and report.' },
-  { term: 'monday.com sync', meaning: 'A pull from monday.com into the tracker. monday.com is the source of truth for the fields it supplies. New pillars, initiatives and projects, and pillar and initiative names, also go from the tracker to monday.com.' },
-  { term: 'Managed in monday.com', meaning: 'A project field that comes from monday.com. Change it there. The next pull brings the change here.' },
-  { term: 'Linked to monday.com', meaning: 'A pillar, initiative or project that also exists in monday.com. A new name, or a new pillar for an initiative, is sent there first.' },
+  { term: 'monday.com sync', meaning: 'A pull from monday.com into the tracker, which brings in changes made there. Changes made in the tracker go the other way as you save them.' },
+  { term: 'monday.com board link', meaning: 'A link on a project to its own board in monday.com. A project owner pastes it in. Kept in the tracker only.' },
+  { term: 'Linked to monday.com', meaning: 'A pillar, initiative or project that also exists in monday.com. A change you save here is saved there first.' },
   { term: 'Preview', meaning: 'A sync step that reads monday.com and shows what would change. It saves nothing.' },
   { term: 'Apply', meaning: 'The sync step that saves what Preview showed.' },
   { term: 'Automatic pulls', meaning: 'A schedule that checks monday.com for changes. If nothing changed, nothing is written. It never removes records.' },

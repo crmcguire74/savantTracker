@@ -5,7 +5,7 @@
 The Savant Strategic Initiatives Tracker is a portfolio and initiative management application for strategic pillars, initiatives and projects. It gives leadership and delivery teams one place to see health, ownership, risks, milestones, decisions and issues.
 
 - **What it is.** A React and TypeScript single-page app with a small Express API. Production runs on Azure App Service behind Microsoft Entra sign-in, with Azure Cosmos DB for data.
-- **Where the data comes from.** monday.com is the source of truth for project fields and for the pillar, initiative and project structure. The tracker pulls from monday.com on demand and on a schedule. Two things flow back: an Admin can create pillars, initiatives and projects in the tracker, and Admins and Editors can rename pillars and initiatives or move an initiative to another pillar. Each of those changes is made in monday.com first, then saved in the tracker already linked, so the next pull never makes a duplicate. See [Write-back from WiseTrack](#write-back-from-wisetrack-create-and-edit).
+- **Where the data comes from.** WiseTrack and monday.com hold the same pillars, initiatives and projects, and either side can change them. Project owners update their projects in WiseTrack: each change to a project linked to monday.com is written to monday.com first, then saved in the tracker, so the two never drift. A change made in monday.com arrives with the next pull (on demand and on a schedule). Admins create pillars and initiatives; Editors (project owners) add projects to an existing initiative and update them. See [Write-back from WiseTrack](#write-back-from-wisetrack-create-and-edit).
 - **How it is built.** A **micro-UI module architecture**. A base framework (`src/platform`) provides the shell, storage, identity, access, routing and shared filters. Every page is a module (`src/modules/<id>`) that plugs in with one line, loads on first visit, and runs in its own sandbox. Modules reach the framework only through one import surface, the SDK (`@sdk`). Architecture tests fail the build if a module reaches anywhere else.
 - **Who uses it.** Four roles: Admin, Editor, Executive and Viewer, assigned through Microsoft Entra groups.
 - **Where to read next.** Using the tracker: [User Guide.md](User%20Guide.md), or the **Help** page inside the app. Releasing to Azure with exact steps for people new to Azure: [docs/DEPLOYMENT-RUNBOOK.md](docs/DEPLOYMENT-RUNBOOK.md).
@@ -468,8 +468,10 @@ The import parser is tolerant: it accepts v1 files and legacy bare-state exports
 | `PUT /api/documents/:key` | Write; honours `If-Match` for optimistic concurrency (409 on conflict) |
 | `DELETE /api/documents/:key` | Delete if the version matches |
 | `POST /api/admin/sync/schedule` | Admin: set the automatic pull interval (0, or 5 to 1440 minutes) |
-| `POST /api/structure/pillars`, `…/initiatives`, `…/projects` | Admin: create in monday.com, then in the tracker (live mode only; 501 otherwise) |
+| `POST /api/structure/pillars`, `…/initiatives` | Admin: create in monday.com, then in the tracker (live mode only; 501 otherwise) |
+| `POST /api/structure/projects` | Admin or Editor: create a project under an existing initiative, in monday.com first (live mode only; 501 otherwise) |
 | `PATCH /api/structure/pillars/:id`, `…/initiatives/:id` | Admin or Editor: edit details; a rename or move of a linked record changes monday.com first |
+| `PATCH /api/structure/projects/:id` | Admin or Editor: update a project's name and fields; on a linked project the name and synced fields change monday.com first |
 | `GET /api/stream?keys=a,b` | One SSE stream per tab for live updates (falls back to polling) |
 | `GET /api/health` | Database connectivity |
 
@@ -520,6 +522,7 @@ Microsoft Entra ID through App Service Easy Auth, enforced before any request re
 
 - Four app roles, defined in [infra/app-roles.json](infra/app-roles.json): `Tracker.Admin`, `Tracker.Editor`, `Tracker.Executive`, `Tracker.Viewer`.
 - Read access goes to all four. Write access goes to Admin and Editor.
+- **Two edit levels.** *Admin* does everything. *Editor* is the project-owner level: it updates projects (every field), adds a project to an existing initiative, logs issues and decisions, and edits pillar and initiative details. An Editor cannot create a pillar or an initiative, reorder pillars, change the access policy or run the monday.com sync. The server enforces this on the routes (`server/app.js`: `asAdmin` and `asEditor`), not only the screen.
 - The enterprise application has **Assignment required** on, so a person with no role never reaches the app.
 - A person who signs in with no role sees a "no role" page, not a broken app.
 - Roles are assigned to **security groups**, not to individuals: `SG-Tracker-Admins`, `SG-Tracker-Editors`, `SG-Tracker-Executives`, `SG-Tracker-Viewers`. **Membership is managed in Microsoft Entra, never in the app.** To change someone's role, change their group. The change takes effect at their next sign-in.
@@ -544,7 +547,7 @@ Without a Cosmos endpoint the server runs in local mode with no real sign-in. Th
 
 ## monday.com integration
 
-monday.com is the source of truth for project fields and structure. The tracker pulls them in. The only things that flow back are structure changes made in the tracker: new pillars, initiatives and projects, pillar and initiative renames, and moving an initiative to another pillar ([Write-back](#write-back-from-wisetrack-create-and-edit)). Project fields are never written to monday.com.
+WiseTrack and monday.com are kept in step in both directions. A change made in monday.com is pulled into the tracker. A change made in the tracker (a project update, a new project, initiative or pillar, a rename, moving an initiative) is written to monday.com first and saved in the tracker second ([Write-back](#write-back-from-wisetrack-create-and-edit)). Project updates are expected to be made in WiseTrack (decision of Dec 2026); monday.com stays current because every save goes there too.
 
 ### What syncs
 
@@ -555,9 +558,9 @@ monday.com is the source of truth for project fields and structure. The tracker 
 | Board with the project columns, group "Projects" | Project register |
 | One row | One project |
 
-monday.com also owns the structure. A renamed folder renames the linked pillar or initiative. A new folder becomes a pillar or initiative at the next sync once it holds a project board. A folder with no project board is not pulled.
+Structure follows monday.com on a pull. A renamed folder renames the linked pillar or initiative. A new folder becomes a pillar or initiative at the next sync once it holds a project board. A folder with no project board is not pulled.
 
-monday.com owns these 17 fields on every linked project: Business Owner, Delivery Owner, Project Manager, Scope, RAG Status, Trend, Phase, Validation, Project Progress, Start Date, Original End Date, Forecast End Date, Key Risk / Blocker, Dependencies, Decision Needed, Next Milestone, Next Milestone Date. The tracker keeps issues, decision outcome and plan link.
+These 17 fields exist on both sides for every linked project (the *synced fields*): Business Owner, Delivery Owner, Project Manager, Scope, RAG Status, Trend, Phase, Validation, Project Progress, Start Date, Original End Date, Forecast End Date, Key Risk / Blocker, Dependencies, Decision Needed, Next Milestone, Next Milestone Date. A pull copies them from monday.com; an edit in WiseTrack writes them to monday.com. The tracker alone keeps issues, decision outcome, plan link and the monday.com board link.
 
 Rules the sync follows:
 
@@ -569,13 +572,32 @@ Rules the sync follows:
 - Every change shows in the change log as "monday sync".
 - Pillars sort by their "Pillar N:" number, then monday folder order, then tracker-only pillars. An admin can override the order from Portfolio (Reorder). It lives in `tracker.pillarorder` and "Use monday order" removes it.
 
-### Field lock
+### Editing linked records
 
-While the server pulls live, the 17 synced fields on linked projects are read-only in the tracker. On a linked project the Update project drawer greys out the synced fields, the phase stepper and **Request a decision** are off, and the store still refuses any edit that gets past the screen. Linked pillars, initiatives and projects cannot be deleted in the tracker (delete them in monday.com, then retire). Pillar and initiative names, and an initiative's pillar, are not locked any more: the tracker sends those changes to monday.com first through the structure API (next section). The server enforces the rest: a document write that changes a locked value, renames or moves a linked record, or adds a record without going through the structure API gets a 403 with the reason (`server/monday/lock.js`, applied in `server/app.js`). The sync and the structure API write straight to the store, so they are not blocked. Records created in the tracker before the connection have no monday link and stay editable until an admin retires them. With no token (test mode) nothing is locked.
+Nothing on a project is read-only for an Admin or Editor. While the server is live, the browser sends every change to a linked record through the structure API (next section), which writes monday.com first. That covers the 17 synced fields and the name of a project, pillar and initiative names, and an initiative's pillar. Fields only the tracker keeps (issues, decision outcome, plan link, monday.com board link) are saved straight to the tracker.
+
+Two guards remain, in `server/monday/lock.js`, applied in `server/app.js`:
+
+- A plain write of the state document may not change a synced field, rename or move a linked record, or add a record. Those changes must go through the structure API so monday.com gets them. A stale browser tab that tries gets a 403 telling the user to refresh.
+- Linked pillars, initiatives and projects cannot be deleted in the tracker (delete them in monday.com, then retire).
+
+The sync and the structure API write straight to the store, so they are not blocked. Records created in the tracker before the connection have no monday link and are saved in the tracker only until a pull links them. With no token (test mode) nothing goes to monday.com and nothing is guarded.
 
 ### Write-back from WiseTrack (create and edit)
 
-**Who.** Admins create pillars, initiatives and projects. Admins and Editors edit a pillar's name and owner, and an initiative's name, scope statement, business owner, delivery owner, start quarter, end quarter and pillar.
+**Who.**
+
+| Action | Admin | Editor (project owner) | Route |
+| --- | --- | --- | --- |
+| Create a pillar | Yes | No | `POST /api/structure/pillars` |
+| Create an initiative | Yes | No | `POST /api/structure/initiatives` |
+| Create a project under an existing initiative | Yes | Yes | `POST /api/structure/projects` |
+| Update a project (name, any synced field, plan link, decision outcome, monday.com board link) | Yes | Yes | `PATCH /api/structure/projects/:id` |
+| Edit a pillar (name, owner) | Yes | Yes | `PATCH /api/structure/pillars/:id` |
+| Edit an initiative (name, pillar, scope statement, owners, quarters) | Yes | Yes | `PATCH /api/structure/initiatives/:id` |
+| Reorder pillars | Yes | No | `tracker.pillarorder` document (admin-only) |
+
+Editors use the existing `Tracker.Editor` role; no new Entra role or group is needed. The Editor role covers every project, not only the ones a person is named on: owner fields are free text, so the server has nothing reliable to match a sign-in against. The change log records who made each change.
 
 **What maps to monday.com.** We checked the live workspace (Nov 2026). Folders carry only a name and a parent, and the project register boards carry project columns only. So:
 
@@ -588,15 +610,36 @@ While the server pulls live, the 17 synced fields on linked projects are read-on
 | Initiative scope statement, business owner, delivery owner, start quarter, end quarter | none | Stored in the tracker only |
 | New pillar | Top-level folder | `create_folder` |
 | New initiative | Sub-folder plus a project register board | `create_folder`, then `duplicate_board` (structure only) of an existing register, so every column title the sync reads, the status labels and the **Projects** group come with it |
-| New project (name, business owner, delivery owner) | Item in the register's **Projects** group; "Business Owner" and "Delivery Owner" text columns | `create_item` with those column values. Status, dates and the rest are filled in monday.com |
+| New project (name, business owner, delivery owner) | Item in the register's **Projects** group; "Business Owner" and "Delivery Owner" text columns | `create_item` with those column values. Status, dates and the rest are then filled in on the project page |
+| Project name | Item name | `change_multiple_column_values` (`name`) |
+| Project synced fields (the 17 above) | The column with the matching title on the initiative's register board | `change_multiple_column_values`, one call per save |
+| Project plan link, decision outcome, monday.com board link, issues | none | Stored in the tracker only |
+
+How a project value is written depends on the monday.com column type (`encodeCell` in `server/monday/writeback.js`):
+
+| Column type | On the firm's boards | Value sent | Clearing |
+| --- | --- | --- | --- |
+| `text` | Owners, Scope, Key Risk / Blocker, Dependencies, Decision Needed, Next Milestone | the text | `""` |
+| `long_text` | (not used today) | `{ "text": … }` | `""` |
+| `numbers` | Project Progress | `"45"` | `""` |
+| `date` | Start, Original End, Forecast End, Next Milestone Date | `{ "date": "YYYY-MM-DD" }` | `{}` |
+| `status` | RAG Status, Trend, Phase, Validation | `{ "index": n }`. The index is looked up from the column's own labels, read with the same parsers the pull uses ("On track" is green, "Flat" is stable, "N/A" is na), so a relabelled or reordered column still works | `{}` |
+| `dropdown` | (not used today) | `{ "labels": [name] }` | `{}` |
+| `people` | Project Manager | `{ "personsAndTeams": [{ id, kind: "person" }] }`. Each comma-separated name is looked up among monday.com users and must match exactly (ignoring case) | `{}` |
+| anything else (mirror, formula, …) | none of the synced fields | Refused with the reason; nothing is saved | |
+
+Three cases never write a wrong value: a status the board has no option for is refused ("monday.com has no option for …"), a Project Manager name monday.com does not know is refused ("is not a monday.com user"), and a field the board has no column for is saved in the tracker only (the toast says so, and a pull never overwrites it because monday.com has nothing to send).
+
+**monday.com board link.** `mondayBoardUrl` on a project is a web address the project owner pastes in (Update project, Scope and plan, or the Add project form). It points at the project's own working board, which is not the initiative's register. It is stored in the tracker only, must start with `http://` or `https://`, shows as a **monday.com board** tag on the project page and as a column in the status register export. **Open in monday** is separate: it opens the project's row on the register and needs no typing.
 
 Fields stored in the tracker only live in `tracker.state` in Cosmos DB, so every user sees them. The sync never overwrites them: it only touches a pillar's or initiative's name, pillar and monday link.
 
 **How it works** (`server/monday/writeback.js`, routes in `server/app.js`, browser client `src/data/structureApi.ts`, wired in `useTracker`):
 
-1. The browser calls the structure API only when the server is live and the record is linked (or is being created). In test mode, and for records the tracker made before monday.com was connected, the change is saved in the browser exactly as before.
+1. The browser calls the structure API only when the server is live and the record is linked (or is being created). For a project that means its name and the 17 synced fields (`pushesToMonday` in `src/data/ownership.ts`, used by `commitField` and `renameProject` in `useTracker`). In test mode, for records the tracker made before monday.com was connected, and for tracker-only fields, the change is saved in the browser exactly as before.
 2. The server changes monday.com first. If monday.com refuses, nothing is saved anywhere and the form stays open with the reason.
-3. Then it saves the tracker record, already linked (`mondayId`, plus `mondayBoardId` for a new initiative or project), pinned to the version it read, and retries if someone saved in between. It writes change-log lines with the editor's name.
+3. Then it saves the tracker record, already linked (`mondayId`, plus `mondayBoardId` for a new initiative or project), pinned to the version it read, and retries if someone saved in between. It writes change-log lines with the editor's name. A project update also stamps the project's last-updated time and name, and its log lines carry the field key so **Restore previous** works on them.
+4. The next pull reads back from monday.com exactly what was written, so it changes nothing. The tests assert this for every field type.
 
 **Duplicate and sync analysis.** These are the paths that could make a duplicate or confuse the sync, and what prevents each one:
 
@@ -613,9 +656,12 @@ Fields stored in the tracker only live in `tracker.state` in Cosmos DB, so every
 | Rename in the tracker | The next pull renames it back | monday.com is renamed first, so the pull finds the same name |
 | Move an initiative to a pillar that has no monday folder | monday.com cannot follow | Refused; the picker only offers linked pillars for a linked initiative |
 | A retire runs straight after a create, before monday.com shows the new item | The new project is listed under "To remove" | The approval list is shown first and the scheduled pull never retires. Pull again before retiring |
+| A project field is edited in the tracker | The next pull would put the old monday.com value back | monday.com is written first; the pull then reads the same value. If monday.com refuses, nothing is saved and the toast says why |
+| A scheduled pull read monday.com just before a tracker edit and applies just after | The tracker shows the old value again | It can, briefly: that pull carries the value monday.com had before the edit. monday.com itself holds the new value, its board has changed, so the next pull is not skipped and puts the new value back. Nothing is lost on either side |
+| The same field is edited in monday.com and in the tracker between two pulls | One edit is lost | The later write to monday.com wins, the same as two people editing the same cell in monday.com. The change log keeps the tracker side |
 | Two people create the same name at the same moment | Two monday.com items | The second create sees the first in monday.com and links to it. A true tie (same second) can still make two; retire the extra one |
 
-**Permissions in monday.com.** The sync account must be able to create folders and boards in the workspace and items on the register boards (a workspace member, not a viewer). A token that can only read makes every create or rename fail with "monday.com refused the change"; the tracker then saves nothing.
+**Permissions in monday.com.** The sync account must be able to create folders and boards in the workspace, create and edit items on the register boards, and read the account's users (for the Project Manager people column). That is a workspace member, not a viewer. Every project update is made by this one account, so monday.com's own activity log shows the sync account; the person is in the WiseTrack change log. A token that can only read makes every create, update or rename fail with "monday.com refused the change"; the tracker then saves nothing.
 
 **Template for new registers.** A new initiative copies an existing project register: `MONDAY_REGISTER_TEMPLATE_BOARD_ID` if set, else the board of any linked project, else the first register found in the workspace. Set the variable to pin the copy to one clean template board.
 
@@ -705,9 +751,9 @@ An admin opens **Open sync**, picks **Automatic pulls** (5 minutes to once a day
 
 Admin-only routes: `GET /api/admin/sync/status`, `POST …/test`, `…/monday` (live pull), `…/upload` (replay a capture), `…/schedule` (`{ "intervalMinutes": 0 }` or 5 to 1440), `…/capture`, `GET …/backups`, `POST …/restore`. All are a dry run unless `apply` is `true`.
 
-Structure routes: `POST /api/structure/pillars` `{ title, owner }`, `POST …/initiatives` `{ pillarId, title, scope, businessOwner, executionOwner, startQuarter, endQuarter }`, `POST …/projects` `{ initiativeId, title, businessOwner, executionOwner }` (Admin); `PATCH …/pillars/:id`, `PATCH …/initiatives/:id` with any of those fields (Admin or Editor). Errors: 400 bad input, 404 unknown record, 409 duplicate or not in monday.com, 501 monday.com not live, 502 monday.com refused.
+Structure routes: `POST /api/structure/pillars` `{ title, owner }`, `POST …/initiatives` `{ pillarId, title, scope, businessOwner, executionOwner, startQuarter, endQuarter }`, (Admin); `POST …/projects` `{ initiativeId, title, businessOwner, executionOwner, mondayBoardUrl? }` (Admin or Editor); `PATCH …/pillars/:id`, `PATCH …/initiatives/:id` with any of those fields, and `PATCH …/projects/:id` with `title`, any synced field, `planLink`, `decisionOutcome` or `mondayBoardUrl` (Admin or Editor). A project patch is checked first: status values must be ones the tracker knows, dates `YYYY-MM-DD`, progress 0 to 100, the board link `http(s)`. Errors: 400 bad input, 404 unknown record, 409 duplicate or not in monday.com, 501 monday.com not live, 502 monday.com refused.
 
-Code: `server/monday/` (the sync, plain JavaScript shared with the browser; `service.js` is the one object the API, timer and command line use; `writeback.js` is the structure write-back), `src/data/mondaySync.ts` and `src/data/structureApi.ts` (browser side), `src/modules/admin/MondaySync.tsx` (the Admin card and dialog).
+Code: `server/monday/` (the sync, plain JavaScript shared with the browser; `service.js` is the one object the API, timer and command line use; `writeback.js` is the write-back of structure and project updates), `src/data/mondaySync.ts` and `src/data/structureApi.ts` (browser side), `src/modules/admin/MondaySync.tsx` (the Admin card and dialog).
 
 ### When something breaks
 
@@ -724,7 +770,10 @@ Code: `server/monday/` (the sync, plain JavaScript shared with the browser; `ser
 | A field stops updating | The monday column was renamed | Rename it back. |
 | Projects show green RAG | The monday RAG is unset | Set it in monday.com. A blank RAG is not copied. |
 | A value disappeared after a pull | Someone cleared that cell in monday.com | Expected. The change log shows the old value as a "monday sync" line. Put it back in monday.com if it was cleared by mistake. |
-| Edit refused: "comes from monday.com" | The field lock | Edit it in monday.com. |
+| "This change also has to be saved to monday.com. Refresh WiseTrack…" | A browser tab opened before the Dec 2026 release tried to save a synced field the old way | Refresh the page and make the change again. |
+| "monday.com has no option for …" on a project update | The board's status column lacks that label (for example a register with no "Stabilize" phase) | Add the label to the column in monday.com, or pick another value. Nothing was saved. |
+| "… is not a monday.com user" on Project manager | Project Manager is a people column; the name must match a monday.com user | Type the name as monday.com shows it. Separate several names with commas. |
+| "… was saved in WiseTrack only" | The project's register has no column with that title | Add or rename the column in monday.com if it should sync. The value is safe in the tracker. |
 | "monday.com refused the change" on add, rename or move | The sync account cannot create or edit folders, boards or items | Make the account a workspace member with edit rights. Nothing was saved. |
 | "already exists" when adding | The tracker already has that name under the same parent | Open the existing record instead. |
 | "There is no project register in monday.com to copy yet" | No register board to copy for a new initiative | Create one initiative board in monday.com, or set `MONDAY_REGISTER_TEMPLATE_BOARD_ID`. |
@@ -937,7 +986,8 @@ npx vitest run src/modules/board      # one module
 | `src/lib`, `src/reports`, `src/data`, `src/storage`, `src/hooks` | Domain logic, reports and access policy, app-file import, storage adapters, PWA |
 | `src/modules/help/help.test.tsx` | The Help page renders for every role, and its content is complete |
 | `server/server.test.js`, `server/sync-routes.test.js`, `server/monday/*.test.js` | API authentication and authorization, the sync and structure routes, the sync service and scheduler, clearing on blank cells |
-| `server/monday/writeback.test.js` | Write-back against a fake monday.com: create, link-instead-of-duplicate, half-made initiative, a pull racing a create, rename, move, nothing saved when monday.com refuses, and a pull after each write changes nothing |
+| `server/monday/writeback.test.js` | Write-back against a fake monday.com: create, link-instead-of-duplicate, half-made initiative, a pull racing a create, rename, move, nothing saved when monday.com refuses, and a pull after each write changes nothing. Project updates: each column type (status, date, numbers, text, people), clearing a cell, an option or person monday.com does not have, a board with no column, the change log, and the board-link check |
+| `server/sync-routes.test.js` (structure routes) | Who may call what: Editors create and update projects, only Admins create pillars and initiatives, Viewers and Executives are turned away |
 
 Run `npm test`, `npm run typecheck` and `npm run build` before every release. `infra/deploy.ps1` runs them for you.
 
@@ -1005,8 +1055,10 @@ The production build was also exercised in headless Edge: every rail module rend
 - **One platform context, not a global store.** Shared state is small and owned by the provider; module state stays local. This avoids the central-store coupling Thrive flags as its main hotspot.
 - **Access features declared by modules.** Plugging a module in brings its access controls with it; nothing else is edited.
 - **Strict registry in development, forgiving in production.** Mistakes are loud at the desk and contained in the field.
-- **monday.com first, tracker second, for structure write-back.** The tracker never holds a linked pillar, initiative or project that monday.com does not, so a pull can always match by link. Creates use the same ids the sync would, and match an existing name before creating. Fields monday.com has no property for stay in the tracker database rather than being forced into an unrelated monday.com column.
-- **A cleared monday.com cell clears the tracker (Nov 2026).** monday.com owns the synced fields and they are locked in the tracker, so "a blank never erases" only left stale decisions and risks behind. RAG, trend and progress keep their last value because the tracker cannot show them empty.
+- **Project updates happen in WiseTrack (Dec 2026).** Project owners asked for one place to update. The fields are editable in the tracker and each save goes to monday.com first, so monday.com stays a faithful copy without anyone updating it by hand. This replaced the field lock of Nov 2026.
+- **Project owners are Editors.** The two edit levels reuse the existing Admin and Editor roles. Editors gained one thing (adding a project to an existing initiative); creating pillars and initiatives and ordering pillars stayed Admin-only.
+- **monday.com first, tracker second, for every write-back.** The tracker never holds a linked pillar, initiative or project that monday.com does not, so a pull can always match by link. Creates use the same ids the sync would, and match an existing name before creating. Fields monday.com has no property for stay in the tracker database rather than being forced into an unrelated monday.com column.
+- **A cleared monday.com cell clears the tracker (Nov 2026).** The synced fields mirror monday.com, so "a blank never erases" only left stale decisions and risks behind. Clearing a field in the tracker clears the monday.com cell the same way. RAG, trend and progress keep their last value because the tracker cannot show them empty.
 - **New initiative boards are copied, not built.** `duplicate_board` with structure only gives the exact column titles, status labels and Projects group of the PMO template, so the sync recognises the board at once.
 
 ### Hotspots

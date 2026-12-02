@@ -23,13 +23,13 @@ export const ROLES: Record<Role, RoleInfo> = {
   admin: {
     label: 'Admin',
     appRole: 'Tracker.Admin',
-    description: 'Edits everything and decides which roles see which views and reports.',
+    description: 'Edits everything, adds pillars and initiatives, sets the pillar order, and decides which roles see which views and reports.',
     canEdit: true,
   },
   editor: {
     label: 'Editor',
     appRole: 'Tracker.Editor',
-    description: 'Project managers and the PMO. Updates projects, initiatives and pillars.',
+    description: 'Project owners, project managers and the PMO. Updates projects, adds a project to an existing initiative, and edits initiative and pillar details. Cannot add pillars or initiatives, or reorder pillars.',
     canEdit: true,
   },
   executive: {

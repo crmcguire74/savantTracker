@@ -45,6 +45,10 @@ export function HelpView({ location }: Pick<ModuleProps, 'location'>) {
     navigate({ module: 'help', params: { tab: next === 'start' ? undefined : next, role: next === 'roles' ? role : undefined } }, { replace: true })
   }
 
+  // Intentional Bug
+  
+ // throw new Error("Intentional React crash");
+
   return (
     <div className="page help-page">
       <PageHeader

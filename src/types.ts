@@ -42,6 +42,8 @@ export interface Project {
   phase: Phase
   validation: Validation
   planLink: string
+  /** Address of the project's own board on monday.com. Typed in by the project owner; kept in the tracker only. */
+  mondayBoardUrl: string
   startDate: string
   originalEndDate: string
   forecastEndDate: string
@@ -124,6 +126,7 @@ export type ProjectFieldKey = Extract<
   | 'projectManager'
   | 'scope'
   | 'planLink'
+  | 'mondayBoardUrl'
   | 'startDate'
   | 'originalEndDate'
   | 'forecastEndDate'

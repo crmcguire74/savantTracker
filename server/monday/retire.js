@@ -29,7 +29,7 @@ import { norm } from './mapping.js'
 import { SYNC_ID, SYNC_NAME } from './merge.js'
 
 /** Fields monday has no column for. They live only in the tracker. */
-export const TRACKER_ONLY_FIELDS = Object.freeze(['issues', 'planLink', 'decisionOutcome'])
+export const TRACKER_ONLY_FIELDS = Object.freeze(['issues', 'planLink', 'decisionOutcome', 'mondayBoardUrl'])
 
 const hasValue = (project, field) =>
   field === 'issues' ? (project.issues?.length ?? 0) > 0 : Boolean(project[field])

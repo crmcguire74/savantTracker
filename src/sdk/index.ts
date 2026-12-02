@@ -42,7 +42,7 @@ export type {
 export { SyncRequestError } from '../data/mondaySync'
 export type { MondayCapture } from '../../server/monday/capture'
 export { applyUpdate, checkForUpdate, promptInstall, usePwa } from '../hooks/usePwa'
-export { isMondayField, ownedByMonday } from '../data/ownership'
+export { isMondayField, pushesToMonday, safeWebUrl } from '../data/ownership'
 export { loadUserGuide, USER_GUIDE_FILE_NAME } from '../data/userGuide'
 
 // ── shared UI kit ─────────────────────────────────────────────────────────

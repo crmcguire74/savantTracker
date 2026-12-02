@@ -1,9 +1,8 @@
-// ✍️ Write-back: structure changes made in WiseTrack that monday.com must also see.
+// ✍️ Write-back: changes made in WiseTrack that monday.com must also see.
 //
-// monday stays the source of truth. WiseTrack never keeps a pillar, initiative or project that
-// monday does not have while the sync is live, so every change here goes to monday FIRST and only
-// lands in the tracker after monday said yes. That one rule is what keeps the sync free of
-// duplicates:
+// WiseTrack and monday.com hold the same pillars, initiatives and projects. A change made in
+// monday.com arrives with the next pull. A change made here goes to monday.com FIRST and only lands
+// in the tracker after monday said yes. That one rule keeps the two in step and free of duplicates:
 //
 //   create   monday makes the folder / board / item, hands back its id, and the tracker record is
 //            written already linked (`mondayId`). Its tracker id is the same id the sync would give
@@ -12,15 +11,24 @@
 //   match    before creating, look for the same name under the same parent, in the tracker and in
 //            monday. Already in the tracker: refuse and say where it is. Only in monday: link to
 //            it instead of creating a second copy (the next pull fills in its data).
-//   rename   update the monday folder name, then the tracker title. The next pull finds the same
-//            name and changes nothing.
+//   rename   update the monday folder (or item) name, then the tracker title. The next pull finds
+//            the same name and changes nothing.
 //   move     an initiative to another pillar moves its monday folder under the new pillar folder.
+//   update   a project field (status, dates, owners, text) is written to the item's column on the
+//            initiative's register board, then saved in the tracker. The next pull reads the same
+//            value back and changes nothing.
 //
-// If monday succeeds and the tracker write fails, nothing is lost: the next pull brings the record
+// If monday succeeds and the tracker write fails, nothing is lost: the next pull brings the change
 // in from monday, once. If monday fails, nothing is written anywhere.
 //
 // Fields monday has no property for (pillar owner; initiative scope statement, owners, start and
-// end quarter) are stored only in the tracker document (Cosmos DB in Azure), for everyone.
+// end quarter; project plan link, decision made, monday.com board link, issues) are stored only in
+// the tracker document (Cosmos DB in Azure), for everyone.
+//
+// Who may do what (enforced by the routes in server/app.js):
+//   admins            everything here
+//   editors           create a project under an existing initiative; update projects, initiatives
+//                     and pillars. Not: create a pillar or an initiative.
 //
 // What maps to monday:
 //   pillar title            top-level folder name                 update_folder(name)
@@ -30,9 +38,13 @@
 //   new initiative          sub-folder + project register board   create_folder + duplicate_board
 //   new project             item in the register's Projects group create_item
 //   new project owners      "Business Owner" / "Delivery Owner"   create_item column_values
+//   project title           item name                             change_multiple_column_values
+//   project synced fields   the column with the matching title    change_multiple_column_values
+//                           (see FIELD_COLUMNS in mapping.js; text, long text, numbers, date,
+//                           status, dropdown and people columns are written)
 
 import { fetchColumns, fetchFolders, fetchItems, DEFAULT_IGNORED_TITLES } from './discover.js'
-import { isProjectRegister, norm, resolveColumns } from './mapping.js'
+import { FIELD_LABELS, isProjectRegister, norm, PARSERS, resolveColumns, SYNCED_FIELDS } from './mapping.js'
 import { LOG_LIMIT } from './merge.js'
 
 export const STATE_KEY = 'tracker.state'
@@ -125,6 +137,7 @@ export const blankProject = (id, initiativeId, title, now, identity, extra = {})
   phase: '',
   validation: '',
   planLink: '',
+  mondayBoardUrl: '',
   startDate: '',
   originalEndDate: '',
   forecastEndDate: '',
@@ -141,6 +154,141 @@ export const blankProject = (id, initiativeId, title, now, identity, extra = {})
   updatedByName: identity?.name ?? '',
   issues: [],
   ...extra,
+})
+
+// ───────────────────────────── project fields ─────────────────────────────
+
+/** Project fields the tracker keeps that monday has no column for. */
+export const PROJECT_TRACKER_FIELDS = Object.freeze(['planLink', 'decisionOutcome', 'mondayBoardUrl'])
+
+const SYNCED = new Set(SYNCED_FIELDS)
+const DATE_FIELDS = new Set(['startDate', 'originalEndDate', 'forecastEndDate', 'nextMilestoneDate'])
+const ENUM_VALUES = Object.freeze({
+  rag: ['green', 'amber', 'red'],
+  trending: ['improving', 'stable', 'declining'],
+  phase: ['', 'discovery', 'planning', 'execution', 'review', 'launch', 'stabilize', 'closed', 'multi_phase'],
+  validation: ['', 'not_started', 'pending', 'in_progress', 'completed', 'na'],
+})
+
+const labelOf = (field) => (field === 'title' ? 'Title' : (FIELD_LABELS[field] ?? field))
+
+/** '' or an http(s) address. Anything else is refused, so the page never renders a script link. */
+export function cleanUrl(value, what = 'The link') {
+  const text = clean(value)
+  if (text === '') return ''
+  let parsed = null
+  try {
+    parsed = new URL(text)
+  } catch {
+    parsed = null
+  }
+  if (!parsed || !['http:', 'https:'].includes(parsed.protocol)) {
+    throw new StructureError(`${what} must be a web address that starts with https://.`)
+  }
+  return text
+}
+
+const normalizeField = (field, value) => {
+  if (field in ENUM_VALUES) {
+    const text = clean(value)
+    if (!ENUM_VALUES[field].includes(text)) throw new StructureError(`${labelOf(field)} "${text}" is not a value the tracker knows.`)
+    return text
+  }
+  if (field === 'progress') {
+    const number = Number(value)
+    if (value === '' || value === null || !Number.isFinite(number)) throw new StructureError('Progress must be a number from 0 to 100.')
+    return Math.max(0, Math.min(100, Math.round(number)))
+  }
+  if (DATE_FIELDS.has(field)) {
+    const text = clean(value)
+    if (text !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(text)) throw new StructureError(`${labelOf(field)} must be a date (YYYY-MM-DD).`)
+    return text
+  }
+  if (field === 'mondayBoardUrl') return cleanUrl(value, 'The monday.com board link')
+  return clean(value)
+}
+
+/** The fields of `input` a project may take, each checked and tidied. Unknown keys are dropped. */
+export function normalizeProjectPatch(input = {}) {
+  const allowed = ['title', ...SYNCED_FIELDS, ...PROJECT_TRACKER_FIELDS]
+  return Object.fromEntries(allowed.filter((field) => input[field] !== undefined).map((field) => [field, normalizeField(field, input[field])]))
+}
+
+const parseSettings = (column) => {
+  try {
+    return JSON.parse(column?.settings_str || '{}') ?? {}
+  } catch {
+    return {}
+  }
+}
+
+/** True when monday's label reads as this tracker value ("On track" is `green`, "N/A" is `na`). */
+const labelMatches = (field, value) => {
+  const parse = PARSERS[field]
+  return parse ? (label) => parse(label) === value : (label) => norm(label) === norm(value)
+}
+
+const noOption = (field, value, column) =>
+  new StructureError(`monday.com has no option for ${labelOf(field)} "${value}" in the "${column.title}" column of this board. Add the option in monday.com, or pick another value.`, 409)
+
+/**
+ * The value monday wants for one cell, by column type. '' clears the cell. Pure.
+ * Throws StructureError for a column WiseTrack cannot write (a mirror, a formula) rather than
+ * saving a value the next pull would quietly put back.
+ */
+export function encodeCell(field, value, column) {
+  const blank = value === '' || value === null || value === undefined
+  switch (column.type) {
+    case 'text':
+      return String(value ?? '')
+    case 'long_text':
+      return blank ? '' : { text: String(value) }
+    case 'numbers':
+      return blank ? '' : String(value)
+    case 'date':
+      return blank ? {} : { date: String(value) }
+    case 'status': {
+      if (blank) return {}
+      const settings = parseSettings(column)
+      const off = new Set((settings.deactivated_labels ?? []).map(String))
+      const matches = labelMatches(field, value)
+      const hit = Object.entries(settings.labels ?? {}).find(([index, label]) => !off.has(String(index)) && matches(label))
+      if (!hit) throw noOption(field, value, column)
+      return { index: Number(hit[0]) }
+    }
+    case 'dropdown': {
+      if (blank) return {}
+      const matches = labelMatches(field, value)
+      const hit = (parseSettings(column).labels ?? []).find((label) => matches(label.name))
+      if (!hit) throw noOption(field, value, column)
+      return { labels: [hit.name] }
+    }
+    default:
+      throw new StructureError(
+        `${labelOf(field)} is a "${column.type}" column ("${column.title}") in monday.com, which WiseTrack cannot write. Change it in monday.com and the next sync brings it in.`,
+        409,
+      )
+  }
+}
+
+/** "Ann Lee, Bo Diaz" -> ["Ann Lee", "Bo Diaz"] */
+export const splitNames = (value) =>
+  String(value ?? '')
+    .split(/[,;\n]/)
+    .map((name) => name.trim())
+    .filter(Boolean)
+
+const projectLine = (project, field, oldValue, newValue, identity, now) => ({
+  id: `log-project-${now}-${project.id}-${field}`,
+  timestamp: now,
+  projectId: project.id,
+  projectTitle: project.title,
+  field: labelOf(field),
+  fieldKey: field,
+  oldValue: String(oldValue ?? ''),
+  newValue: String(newValue ?? ''),
+  editedById: identity?.id ?? '',
+  editedByName: identity?.name ?? '',
 })
 
 // ───────────────────────────── monday GraphQL ─────────────────────────────
@@ -175,6 +323,17 @@ export const BOARD_SHAPE = `
 export const createItemMutation = (withGroup) => `
   mutation ($board: ID!, $name: String!, $values: JSON${withGroup ? ', $group: String!' : ''}) {
     create_item(board_id: $board, item_name: $name, column_values: $values${withGroup ? ', group_id: $group' : ''}) { id name }
+  }`
+
+export const BOARD_COLUMN_SETTINGS = `
+  query ($ids: [ID!]) { boards(ids: $ids) { id name columns { id title type settings_str } } }`
+
+export const USERS_BY_NAME = `
+  query ($name: String!) { users(name: $name, limit: 25) { id name } }`
+
+export const CHANGE_COLUMN_VALUES = `
+  mutation ($board: ID!, $item: ID!, $values: JSON!) {
+    change_multiple_column_values(board_id: $board, item_id: $item, column_values: $values) { id name }
   }`
 
 // ───────────────────────────── service ─────────────────────────────
@@ -285,8 +444,47 @@ export function createWriteback({
     return String(board.id)
   }
 
+  /** A people cell for the named monday users. A name monday does not know is refused, not dropped. */
+  async function peopleCell(field, value, column) {
+    const names = splitNames(value)
+    if (names.length === 0) return {}
+    const found = await Promise.all(
+      names.map(async (name) => {
+        const users = (await client().query(USERS_BY_NAME, { name })).users ?? []
+        const user = users.find((candidate) => norm(candidate.name) === norm(name))
+        if (!user) {
+          throw new StructureError(
+            `${labelOf(field)} "${name}" is not a monday.com user, and "${column.title}" is a people column there. Use the name as it appears in monday.com.`,
+            409,
+          )
+        }
+        return { id: Number(user.id), kind: 'person' }
+      }),
+    )
+    return { personsAndTeams: found }
+  }
+
+  /** { values, trackerOnly }: the monday cells for the changed fields, and the fields the board has no column for. */
+  async function cellsFor(boardId, fields, patch) {
+    const shape = (await client().query(BOARD_COLUMN_SETTINGS, { ids: [String(boardId)] })).boards?.[0]
+    if (!shape) throw new StructureError('The project register board is not visible to the sync account.', 502)
+    const columnIds = resolveColumns(shape.columns ?? [])
+    const byId = new Map((shape.columns ?? []).map((column) => [column.id, column]))
+    const columnOf = (field) => byId.get(columnIds[field])
+    const cells = await Promise.all(
+      fields
+        .filter((field) => field === 'title' || columnOf(field))
+        .map(async (field) => {
+          if (field === 'title') return ['name', patch.title]
+          const column = columnOf(field)
+          return [column.id, column.type === 'people' ? await peopleCell(field, patch[field], column) : encodeCell(field, patch[field], column)]
+        }),
+    )
+    return { values: Object.fromEntries(cells), trackerOnly: fields.filter((field) => field !== 'title' && !columnOf(field)) }
+  }
+
   return {
-    // ── create (admins) ─────────────────────────────────────────────────
+    // ── create (pillars and initiatives: admins; projects: admins and editors) ──
 
     async createPillar(input, identity) {
       requireLive()
@@ -357,6 +555,7 @@ export function createWriteback({
       requireTitle(title, 'A project')
       const businessOwner = clean(input.businessOwner)
       const executionOwner = clean(input.executionOwner)
+      const mondayBoardUrl = cleanUrl(input.mondayBoardUrl, 'The monday.com board link')
 
       const current = (await readState()).value
       const initiative = current.initiatives.find((candidate) => candidate.id === input.initiativeId)
@@ -413,6 +612,7 @@ export function createWriteback({
         const record = blankProject(`proj-monday-${mondayId}`, initiative.id, match ? item.name : title, now, identity, {
           businessOwner,
           executionOwner,
+          mondayBoardUrl,
           mondayId,
           mondayBoardId: String(boardId),
         })
@@ -503,6 +703,55 @@ export function createWriteback({
           state: { ...state, initiatives: state.initiatives.map((candidate) => (candidate.id === id ? after : candidate)) },
           lines,
           result: { id, pushedToMonday: linked && (renamed || moved) },
+        }
+      })
+    },
+
+    /**
+     * Changes a project's title and fields. On a linked project while monday is live, the title and
+     * the synced fields go to the item on the initiative's register board first. A synced field the
+     * board has no column for, and the tracker-only fields, are saved in the tracker only.
+     */
+    async updateProject(id, input, identity) {
+      const current = (await readState()).value
+      const project = current.projects.find((candidate) => candidate.id === id)
+      if (!project) throw new StructureError('That project is not in the tracker.', 404)
+      const patch = normalizeProjectPatch(input)
+      if (patch.title !== undefined) {
+        requireTitle(patch.title, 'A project')
+        const clash = current.projects.find(
+          (candidate) => candidate.id !== id && candidate.initiativeId === project.initiativeId && norm(candidate.title) === norm(patch.title),
+        )
+        if (clash) throw new StructureError(`Project "${clash.title}" already exists in this initiative.`, 409)
+      }
+      const differs = (record) => (field) => String(record[field] ?? '') !== String(patch[field])
+      const changed = Object.keys(patch).filter(differs(project))
+      if (changed.length === 0) return { id, pushedToMonday: false, trackerOnly: [] }
+
+      const linked = Boolean(project.mondayId) && live
+      const forMonday = changed.filter((field) => field === 'title' || SYNCED.has(field))
+      let pushed = { values: {}, trackerOnly: [] }
+      if (linked && forMonday.length > 0) {
+        const boardId = project.mondayBoardId || current.initiatives.find((initiative) => initiative.id === project.initiativeId)?.mondayBoardId
+        if (!boardId) {
+          throw new StructureError(`"${project.title}" has no monday.com board on record yet. Run a monday sync from Admin, then try again.`, 409)
+        }
+        pushed = await cellsFor(boardId, forMonday, patch)
+        if (Object.keys(pushed.values).length > 0) {
+          await client().query(CHANGE_COLUMN_VALUES, { board: String(boardId), item: String(project.mondayId), values: JSON.stringify(pushed.values) })
+        }
+      }
+      const now = clock()
+      return commit((state) => {
+        const before = state.projects.find((candidate) => candidate.id === id)
+        if (!before) throw new StructureError('That project was removed while you were editing it.', 409)
+        const after = { ...before, ...patch, updatedAt: now, updatedById: identity?.id ?? '', updatedByName: identity?.name || before.updatedByName || '' }
+        return {
+          state: { ...state, projects: state.projects.map((candidate) => (candidate.id === id ? after : candidate)) },
+          lines: Object.keys(patch)
+            .filter(differs(before))
+            .map((field) => projectLine(after, field, before[field], patch[field], identity, now)),
+          result: { id, pushedToMonday: Object.keys(pushed.values).length > 0, trackerOnly: pushed.trackerOnly },
         }
       })
     },

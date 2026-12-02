@@ -8,6 +8,10 @@ One project as a status report: phase stepper, decision and issue cards, owners,
 | Rail | No. Lights up Portfolio (`activeNav`) |
 | Access | Every role may read a project (`requires: null`); writes need `canWrite` |
 
+Nothing on the page is locked for an Admin or Editor. Every field edit goes through `tracker.actions.updateProjectField`, and the project name through `tracker.actions.renameProject`. While the monday.com sync is live and the project is linked, the tracker hook sends the name and the synced fields to monday.com first (`pushesToMonday` from `@sdk` tells the drawer to say so); the module itself never calls the server.
+
+The **monday.com board link** (`mondayBoardUrl`) is edited under Scope and plan and shows as a **monday.com board** tag in the header, through `safeWebUrl` so only an http(s) address becomes a link.
+
 While the monday.com sync is live, a linked project cannot be deleted here, and an **Open in monday** button appears when the account address is configured (`mondayLink` from `usePlatform()`).
 
 An unknown or missing id renders "This project no longer exists" with a link back to the portfolio.

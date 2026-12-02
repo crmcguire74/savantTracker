@@ -81,8 +81,8 @@ export function createApp({ store, sync, staticRoot = join(here, '..', 'dist'), 
       // true when the server has no real sign-in behind it, so the browser
       // knows to keep offering the "set your name" prompt.
       local: identity.source === 'local-dev',
-      // true when the server pulls from monday with its own token. monday then owns the synced
-      // fields, so the app stops offering to edit them.
+      // true when the server reads and writes monday with its own token. The app then sends changes
+      // to linked records through /api/structure, so monday gets them first.
       mondayLive: Boolean(sync?.live),
       // Base address of the firm's monday account (MONDAY_ACCOUNT_URL), for "Open in monday" links.
       mondayUrl: String(process.env.MONDAY_ACCOUNT_URL || '').replace(/\/+$/, ''),
@@ -142,14 +142,15 @@ export function createApp({ store, sync, staticRoot = join(here, '..', 'dist'), 
   app.get('/api/admin/sync/backups', asAdmin, syncRoute((svc) => svc.listBackups()))
   app.post('/api/admin/sync/restore', asAdmin, syncRoute((svc, body) => svc.restoreBackup(body)))
 
-  // Structure write-back. Creating pillars, initiatives and projects is for admins; editing the
-  // names, the pillar an initiative sits in, and the fields only the tracker keeps is for editors
-  // too. While monday is live a change goes to monday first, then to the tracker (writeback.js).
+  // Structure write-back. Creating pillars and initiatives is for admins. Editors (project owners)
+  // may add a project to an existing initiative and update projects, initiatives and pillars.
+  // While monday is live a change goes to monday first, then to the tracker (writeback.js).
   //   POST  /api/structure/pillars            { title, owner }
   //   PATCH /api/structure/pillars/:id        { title?, owner? }
   //   POST  /api/structure/initiatives        { pillarId, title, scope, businessOwner, executionOwner, startQuarter, endQuarter }
   //   PATCH /api/structure/initiatives/:id    { title?, pillarId?, scope?, businessOwner?, executionOwner?, startQuarter?, endQuarter? }
-  //   POST  /api/structure/projects           { initiativeId, title, businessOwner, executionOwner }
+  //   POST  /api/structure/projects           { initiativeId, title, businessOwner, executionOwner, mondayBoardUrl? }
+  //   PATCH /api/structure/projects/:id       { title?, <any synced field>?, planLink?, decisionOutcome?, mondayBoardUrl? }
   const structureRoute = (handler) => async (request, response) => {
     if (!sync?.structure) {
       response.status(501).json({ error: 'Structure changes through the server are not available here.' })
@@ -178,7 +179,8 @@ export function createApp({ store, sync, staticRoot = join(here, '..', 'dist'), 
   app.patch('/api/structure/pillars/:id', asEditor, structureRoute((svc, body, who, params) => svc.updatePillar(params.id, body, who)))
   app.post('/api/structure/initiatives', asAdmin, structureRoute((svc, body, who) => svc.createInitiative(body, who)))
   app.patch('/api/structure/initiatives/:id', asEditor, structureRoute((svc, body, who, params) => svc.updateInitiative(params.id, body, who)))
-  app.post('/api/structure/projects', asAdmin, structureRoute((svc, body, who) => svc.createProject(body, who)))
+  app.post('/api/structure/projects', asEditor, structureRoute((svc, body, who) => svc.createProject(body, who)))
+  app.patch('/api/structure/projects/:id', asEditor, structureRoute((svc, body, who, params) => svc.updateProject(params.id, body, who)))
 
   app.use('/api/documents', requireReader)
   app.use('/api/stream', requireReader)
@@ -204,11 +206,12 @@ export function createApp({ store, sync, staticRoot = join(here, '..', 'dist'), 
     }
   })
 
-  // While the server pulls live from monday, monday owns the synced fields and the structure.
-  // The browser declines those edits already; this holds when a stale tab or another client does not.
+  // While the server pulls live from monday, a change to a linked record must reach monday too, so
+  // it goes through the structure routes above. The browser does that already; this holds when a
+  // stale tab or another client writes the state document directly instead.
   const STATE_KEY = 'tracker.state'
   const lockRefusal = (problems) => ({
-    error: 'monday.com owns this data. Make the change in monday.com and the next sync brings it in.',
+    error: 'This change also has to be saved to monday.com. Refresh WiseTrack and make the change again.',
     details: problems.slice(0, 5),
   })
 

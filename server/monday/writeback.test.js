@@ -7,25 +7,54 @@ import { createMemoryStore } from '../memory-store.js'
 import { discoverFromCapture } from './discover.js'
 import { FIELD_COLUMNS, SYNCED_FIELDS } from './mapping.js'
 import { mergeMonday } from './merge.js'
-import { createWriteback, findInTracker, titleKey, upsert, updateFolderMutation } from './writeback.js'
+import { cleanUrl, createWriteback, encodeCell, findInTracker, normalizeProjectPatch, splitNames, titleKey, upsert, updateFolderMutation } from './writeback.js'
 
 const NOW = '2026-11-16T12:00:00.000Z'
 const ME = { id: 'u1', name: 'Chris' }
 const COLUMNS = SYNCED_FIELDS.map((field) => ({ id: `c_${field}`, title: FIELD_COLUMNS[field][0], type: 'text' }))
 
+/** The register as the firm's boards have it: status, date, numbers and people columns, not only text. */
+const status = (labels, extra = {}) => JSON.stringify({ labels, ...extra })
+const TYPED = {
+  rag: { type: 'status', settings_str: status({ 0: 'At risk', 1: 'On track', 2: 'Off track', 5: 'Project Health' }, { deactivated_labels: [5] }) },
+  trending: { type: 'status', settings_str: status({ 0: 'Flat', 1: 'Improving', 2: 'Declining' }) },
+  phase: { type: 'status', settings_str: status({ 1: 'Execution', 2: 'Multi-Phase (Release Based)', 12: 'Planning' }) },
+  validation: { type: 'status', settings_str: status({ 2: 'N/A', 3: 'In Progress' }) },
+  progress: { type: 'numbers' },
+  startDate: { type: 'date' },
+  originalEndDate: { type: 'date' },
+  forecastEndDate: { type: 'date' },
+  nextMilestoneDate: { type: 'date' },
+  projectManager: { type: 'people' },
+}
+const TYPED_COLUMNS = COLUMNS.map((column) => ({ ...column, ...(TYPED[column.id.slice(2)] ?? {}) }))
+const USERS = [
+  { id: '11', name: 'Lexie Heusel' },
+  { id: '12', name: 'Evan B. Watts' },
+]
+
+/** What monday would show in a cell after a write of `value` to `column`. */
+const cellText = (column, value) => {
+  if (value === '' || value === null || (typeof value === 'object' && Object.keys(value).length === 0)) return ''
+  if (column.type === 'status') return JSON.parse(column.settings_str).labels[value.index]
+  if (column.type === 'date') return value.date
+  if (column.type === 'people') return value.personsAndTeams.map((person) => USERS.find((user) => Number(user.id) === person.id).name).join(', ')
+  return String(value)
+}
+
 /** A tiny in-memory monday: folders, boards (columns, groups, items). Records every mutation. */
-function fakeMonday() {
+function fakeMonday(columns = COLUMNS) {
   const db = {
     folders: [
       { id: '1', name: 'Pillar One', parent: null },
       { id: '2', name: 'Initiative One', parent: '1' },
     ],
-    boards: [{ id: '101', name: 'Initiative One', folder: '2', columns: COLUMNS, groups: [{ id: 'g1', title: 'Projects' }], items: [] }],
+    boards: [{ id: '101', name: 'Initiative One', folder: '2', columns, groups: [{ id: 'g1', title: 'Projects' }], items: [] }],
     seq: 500,
     calls: [],
   }
   const query = async (gql, vars = {}) => {
-    const op = (gql.match(/\b(folders|boards|create_folder|update_folder|duplicate_board|create_item|next_items_page)\b/) ?? [])[1]
+    const op = (gql.match(/\b(folders|boards|users|create_folder|update_folder|duplicate_board|create_item|change_multiple_column_values|next_items_page)\b/) ?? [])[1]
     db.calls.push({ op, vars })
     switch (op) {
       case 'folders':
@@ -74,6 +103,19 @@ function fakeMonday() {
         board.items.push(item)
         return { create_item: { id: item.id, name: item.name } }
       }
+      case 'users':
+        return { users: USERS.filter((user) => user.name.toLowerCase().includes(vars.name.toLowerCase())) }
+      case 'change_multiple_column_values': {
+        const board = db.boards.find((candidate) => candidate.id === vars.board)
+        const item = board.items.find((candidate) => candidate.id === vars.item)
+        const values = JSON.parse(vars.values)
+        if (values.name !== undefined) item.name = values.name
+        item.column_values = board.columns.map((column) => {
+          const cell = item.column_values.find((candidate) => candidate.id === column.id) ?? { id: column.id, type: column.type, text: '' }
+          return column.id in values ? { ...cell, text: cellText(column, values[column.id]) } : cell
+        })
+        return { change_multiple_column_values: { id: item.id, name: item.name } }
+      }
       default:
         throw new Error(`fake monday cannot answer: ${gql}`)
     }
@@ -95,8 +137,8 @@ function fakeMonday() {
 }
 
 /** A tracker already synced once from the fake monday. */
-async function setup({ live = true } = {}) {
-  const monday = fakeMonday()
+async function setup({ live = true, columns = COLUMNS } = {}) {
+  const monday = fakeMonday(columns)
   const empty = { quarter: 'Q', pillars: [], initiatives: [], projects: [] }
   const synced = mergeMonday(empty, discoverFromCapture(monday.capture()), { now: NOW }).state
   const store = createMemoryStore([{ key: 'tracker.state', value: synced, version: 1, updatedAt: '' }])
@@ -302,5 +344,141 @@ describe('update', () => {
     expect(monday.db.folders.find((folder) => folder.id === '1').name).toBe('Pillar One Renamed')
     const log = (await store.readDocument('tracker.log')).doc.value.entries
     expect(log[0]).toMatchObject({ field: 'Pillar renamed', oldValue: 'Pillar One', newValue: 'Pillar One Renamed', editedByName: 'Chris' })
+  })
+})
+
+describe('project field helpers', () => {
+  const column = (field) => TYPED_COLUMNS.find((candidate) => candidate.id === `c_${field}`)
+
+  it('encodes a value the way each monday column type wants it, and clears with an empty value', () => {
+    expect(encodeCell('scope', 'Ship it', column('scope'))).toBe('Ship it')
+    expect(encodeCell('progress', 45, column('progress'))).toBe('45')
+    expect(encodeCell('forecastEndDate', '2027-03-31', column('forecastEndDate'))).toEqual({ date: '2027-03-31' })
+    expect(encodeCell('forecastEndDate', '', column('forecastEndDate'))).toEqual({})
+    expect(encodeCell('rag', 'amber', column('rag'))).toEqual({ index: 0 })
+    expect(encodeCell('trending', 'stable', column('trending'))).toEqual({ index: 0 })
+    expect(encodeCell('phase', 'multi_phase', column('phase'))).toEqual({ index: 2 })
+    expect(encodeCell('validation', 'na', column('validation'))).toEqual({ index: 2 })
+    expect(encodeCell('phase', '', column('phase'))).toEqual({})
+  })
+
+  it('refuses an option the board does not have, and a column type it cannot write', () => {
+    expect(() => encodeCell('phase', 'launch', column('phase'))).toThrow('no option')
+    expect(() => encodeCell('progress', 45, { id: 'x', title: 'Progress', type: 'mirror' })).toThrow('cannot write')
+  })
+
+  it('checks and tidies a patch, dropping keys a project does not have', () => {
+    expect(normalizeProjectPatch({ progress: '140', scope: '  Tidy  ', issues: [], id: 'x' })).toEqual({ progress: 100, scope: 'Tidy' })
+    expect(() => normalizeProjectPatch({ rag: 'purple' })).toThrow('not a value')
+    expect(() => normalizeProjectPatch({ startDate: 'next week' })).toThrow('date')
+    expect(() => normalizeProjectPatch({ progress: 'lots' })).toThrow('number')
+  })
+
+  it('takes only web addresses as the monday.com board link', () => {
+    expect(cleanUrl(' https://savant.monday.com/boards/123 ')).toBe('https://savant.monday.com/boards/123')
+    expect(cleanUrl('')).toBe('')
+    expect(() => cleanUrl('javascript:alert(1)')).toThrow('https://')
+    expect(() => cleanUrl('boards/123')).toThrow('https://')
+  })
+
+  it('splits a list of names', () => {
+    expect(splitNames('Lexie Heusel, Evan B. Watts')).toEqual(['Lexie Heusel', 'Evan B. Watts'])
+  })
+})
+
+describe('project updates', () => {
+  /** A typed register with one linked project already on it and in the tracker. */
+  async function withProject(options = {}) {
+    const context = await setup({ columns: TYPED_COLUMNS, ...options })
+    const initiativeId = (await context.state()).initiatives[0].id
+    const created = await context.writeback.createProject({ initiativeId, title: 'Project Lynx', businessOwner: 'Ann', executionOwner: 'Bo' }, ME)
+    const item = () => context.monday.db.boards[0].items.find((candidate) => candidate.id === created.mondayId)
+    const cell = (field) => item().column_values.find((candidate) => candidate.id === `c_${field}`).text
+    const project = async () => (await context.state()).projects.find((candidate) => candidate.id === created.id)
+    return { ...context, id: created.id, item, cell, project }
+  }
+
+  it('writes status, dates, numbers and text to monday first, and the next pull changes nothing', async () => {
+    const { writeback, id, cell, project, pull } = await withProject()
+    const result = await writeback.updateProject(
+      id,
+      { rag: 'red', trending: 'declining', phase: 'execution', validation: 'in_progress', progress: 40, forecastEndDate: '2027-06-30', keyRisk: 'Vendor slipped' },
+      ME,
+    )
+    expect(result).toMatchObject({ pushedToMonday: true, trackerOnly: [] })
+    expect([cell('rag'), cell('trending'), cell('phase'), cell('validation'), cell('progress'), cell('forecastEndDate'), cell('keyRisk')]).toEqual([
+      'Off track', 'Declining', 'Execution', 'In Progress', '40', '2027-06-30', 'Vendor slipped',
+    ])
+    expect(await project()).toMatchObject({ rag: 'red', trending: 'declining', phase: 'execution', progress: 40, forecastEndDate: '2027-06-30', updatedByName: 'Chris' })
+    const after = await pull()
+    expect(after.summary.fieldsChanged).toBe(0)
+  })
+
+  it('clears a cell in monday when the field is cleared here', async () => {
+    const { writeback, id, cell, project, pull } = await withProject()
+    await writeback.updateProject(id, { phase: 'planning', decisionNeeded: 'Approve budget' }, ME)
+    await writeback.updateProject(id, { phase: '', decisionNeeded: '' }, ME)
+    expect([cell('phase'), cell('decisionNeeded')]).toEqual(['', ''])
+    expect(await project()).toMatchObject({ phase: '', decisionNeeded: '' })
+    expect((await pull()).summary.fieldsChanged).toBe(0)
+  })
+
+  it('renames the monday item with the project', async () => {
+    const { writeback, id, item, project, pull } = await withProject()
+    await writeback.updateProject(id, { title: 'Project Lynx 2' }, ME)
+    expect(item().name).toBe('Project Lynx 2')
+    expect((await project()).title).toBe('Project Lynx 2')
+    expect((await pull()).summary.fieldsChanged).toBe(0)
+  })
+
+  it('sets a people column from monday user names, and refuses a name monday does not know', async () => {
+    const { writeback, id, cell, project, monday } = await withProject()
+    await writeback.updateProject(id, { projectManager: 'lexie heusel, Evan B. Watts' }, ME)
+    expect(cell('projectManager')).toBe('Lexie Heusel, Evan B. Watts')
+    const writes = () => monday.db.calls.filter((call) => call.op === 'change_multiple_column_values').length
+    const before = writes()
+    await expect(writeback.updateProject(id, { projectManager: 'Nobody Here' }, ME)).rejects.toThrow('not a monday.com user')
+    expect(writes()).toBe(before)
+    expect((await project()).projectManager).toBe('lexie heusel, Evan B. Watts')
+  })
+
+  it('keeps tracker-only fields out of monday', async () => {
+    const { writeback, id, project, monday } = await withProject()
+    const before = monday.db.calls.length
+    const result = await writeback.updateProject(id, { mondayBoardUrl: 'https://savant.monday.com/boards/555', planLink: 'https://plan', decisionOutcome: 'Approved' }, ME)
+    expect(result.pushedToMonday).toBe(false)
+    expect(monday.db.calls.length).toBe(before)
+    expect(await project()).toMatchObject({ mondayBoardUrl: 'https://savant.monday.com/boards/555', planLink: 'https://plan', decisionOutcome: 'Approved' })
+  })
+
+  it('saves a field in the tracker only when the board has no column for it', async () => {
+    const { writeback, id, project, pull } = await withProject({ columns: TYPED_COLUMNS.filter((column) => column.id !== 'c_dependencies') })
+    const result = await writeback.updateProject(id, { dependencies: 'Legal review' }, ME)
+    expect(result).toMatchObject({ pushedToMonday: false, trackerOnly: ['dependencies'] })
+    expect((await project()).dependencies).toBe('Legal review')
+    expect((await pull()).state.projects.find((candidate) => candidate.id === id).dependencies).toBe('Legal review')
+  })
+
+  it('writes nothing anywhere when monday refuses, and logs each change with its field key when it works', async () => {
+    const { store, id, project, writeback } = await withProject()
+    const failing = { query: async (gql) => { if (/change_multiple/.test(gql)) throw Object.assign(new Error('Rate limited'), { name: 'MondayError' }); return { boards: [{ id: '101', columns: TYPED_COLUMNS }] } } }
+    const refused = createWriteback({ store, client: () => failing, workspaceId: '7', live: true, clock: () => NOW })
+    await expect(refused.updateProject(id, { rag: 'red' }, ME)).rejects.toThrow('Rate limited')
+    expect((await project()).rag).toBe('green')
+    await writeback.updateProject(id, { rag: 'amber' }, ME)
+    const log = (await store.readDocument('tracker.log')).doc.value.entries
+    expect(log[0]).toMatchObject({ projectId: id, field: 'RAG status', fieldKey: 'rag', oldValue: 'green', newValue: 'amber', editedByName: 'Chris' })
+  })
+
+  it('skips monday when nothing changed, and saves in the tracker only when monday is not live', async () => {
+    const { writeback, id, monday, store, project } = await withProject()
+    const before = monday.db.calls.length
+    expect(await writeback.updateProject(id, { rag: 'green' }, ME)).toMatchObject({ pushedToMonday: false })
+    expect(monday.db.calls.length).toBe(before)
+    const offline = createWriteback({ store, client: () => monday.client, workspaceId: '7', live: false, clock: () => NOW })
+    expect(await offline.updateProject(id, { rag: 'red' }, ME)).toMatchObject({ pushedToMonday: false })
+    expect(monday.db.calls.length).toBe(before)
+    expect((await project()).rag).toBe('red')
+    await expect(writeback.updateProject('nope', { rag: 'red' }, ME)).rejects.toThrow('not in the tracker')
   })
 })

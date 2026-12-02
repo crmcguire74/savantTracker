@@ -198,7 +198,7 @@ export function InitiativeForm(props: {
 }
 
 export function NewProjectForm(props: { live: boolean; onSave: Save<NewProjectInput>; onCancel: () => void }) {
-  const [form, setForm] = useState<NewProjectInput>({ title: '', businessOwner: '', executionOwner: '' })
+  const [form, setForm] = useState<NewProjectInput>({ title: '', businessOwner: '', executionOwner: '', mondayBoardUrl: '' })
   const { busy, run } = useSaving()
   const set = (patch: Partial<NewProjectInput>) => setForm((current) => ({ ...current, ...patch }))
   const save = () => void run(() => props.onSave(form), props.onCancel)
@@ -216,8 +216,11 @@ export function NewProjectForm(props: { live: boolean; onSave: Save<NewProjectIn
           <input className="input" value={form.executionOwner} onChange={(event) => set({ executionOwner: event.target.value })} />
         </Field>
       </div>
+      <Field label="monday.com board link" hint="Optional. The address of this project’s own board on monday.com.">
+        <input className="input" type="url" value={form.mondayBoardUrl ?? ''} placeholder="https://…monday.com/boards/…" onChange={(event) => set({ mondayBoardUrl: event.target.value })} />
+      </Field>
       {props.live && (
-        <SyncNote>Creates the project as an item in this initiative’s monday.com board (Projects group). Fill in status, dates and the rest in monday.com.</SyncNote>
+        <SyncNote>Creates the project as an item in this initiative’s monday.com board (Projects group). Open the project afterwards to fill in status, dates and the rest; each change is saved to monday.com too.</SyncNote>
       )}
       <Actions busy={busy} label="Add project" onSave={save} onCancel={props.onCancel} disabled={!form.title.trim()} />
     </form>

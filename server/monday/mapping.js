@@ -33,7 +33,11 @@ export const FIELD_COLUMNS = Object.freeze({
   nextMilestoneDate: ['Next Milestone Date'],
 })
 
-/** monday owns these. The tracker keeps issues, decisionOutcome and planLink. */
+/**
+ * The project fields monday has a column for. A pull copies them from monday; an edit in WiseTrack
+ * writes them to monday first (writeback.js). The tracker alone keeps issues, decisionOutcome,
+ * planLink and mondayBoardUrl.
+ */
 export const SYNCED_FIELDS = Object.freeze(Object.keys(FIELD_COLUMNS))
 
 /**
@@ -54,6 +58,7 @@ export const FIELD_LABELS = Object.freeze({
   projectManager: 'Project manager',
   scope: 'Scope',
   planLink: 'Plan link',
+  mondayBoardUrl: 'monday.com board link',
   startDate: 'Start date',
   originalEndDate: 'Original end date',
   forecastEndDate: 'Forecast end date',

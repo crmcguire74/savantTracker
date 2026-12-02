@@ -3,8 +3,9 @@
 // Rules, in plain words:
 //   - Records are linked by `mondayId`. First run: existing records are matched
 //     by title and get their `mondayId`. Nothing existing is duplicated.
-//   - monday owns the fields in SYNCED_FIELDS. The tracker keeps `issues`,
-//     `decisionOutcome` and `planLink`: monday has no column for them.
+//   - A pull copies the fields in SYNCED_FIELDS from monday. (An edit made in WiseTrack was
+//     written to monday first, so the pull reads the same value back.) The tracker keeps `issues`,
+//     `decisionOutcome`, `planLink` and `mondayBoardUrl`: monday has no column for them.
 //   - A cleared cell on monday clears the tracker value (see CLEARABLE_FIELDS in mapping.js).
 //     RAG status, trend and progress keep their last value when monday is blank.
 //   - Nothing is ever deleted. A project that vanished from monday is reported.
@@ -62,6 +63,7 @@ const blankProject = (id, initiativeId, title, mondayId) => ({
   phase: '',
   validation: '',
   planLink: '',
+  mondayBoardUrl: '',
   startDate: '',
   originalEndDate: '',
   forecastEndDate: '',

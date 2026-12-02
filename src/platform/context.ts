@@ -32,7 +32,7 @@ export interface PlatformApi {
   identity: Identity
   identitySource: 'entra' | 'local'
   canWrite: boolean
-  /** The server pulls from monday live, so monday owns the structure and the synced fields. */
+  /** The server reads and writes monday live: changes to linked records are saved to monday first. */
   mondayLive: boolean
   /** Link to a project's item on monday, or '' when the account address or the ids are not known. */
   mondayLink: (project: Pick<Project, 'mondayId' | 'mondayBoardId'>) => string

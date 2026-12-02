@@ -1,25 +1,27 @@
-// 🔒 Who owns a project field once the tracker syncs with monday.com.
+// 🔗 Which project edits also go to monday.com.
 //
-// On a project linked to monday (it has a `mondayId`), monday owns the synced fields. The next live
-// pull would overwrite an edit made here, so the tracker declines the edit and says where to make
-// it. The tracker keeps issues, decision outcome and plan link, and everything on projects that
-// were created here.
+// Project updates are made in WiseTrack. On a project linked to monday (it has a `mondayId`), the
+// fields monday has a column for are written to monday first and to the tracker second, so the two
+// stay in step and the next pull changes nothing. Issues, the decision made, the plan link and the
+// monday.com board link are kept in the tracker only, as is everything on a project that is not
+// linked.
 //
-// The lock applies only when the server pulls from monday with its own token (`live`). In test mode
-// (a browser-only build, or a server with no token) nothing overwrites an edit until someone
-// uploads a capture, so testers can still change fields.
+// That only happens when the server talks to monday with its own token (`live`). In test mode (a
+// browser-only build, or a server with no token) every edit is saved in the tracker alone.
 
 import { SYNCED_FIELDS } from '../../server/monday/mapping'
 import type { Project, ProjectFieldKey } from '../types'
 
-const OWNED = new Set<string>(SYNCED_FIELDS)
+const SYNCED = new Set<string>(SYNCED_FIELDS)
 
-export const isMondayField = (field: string): boolean => OWNED.has(field)
+/** True for a field monday has a column for. */
+export const isMondayField = (field: string): boolean => SYNCED.has(field)
 
-export const ownedByMonday = (project: Pick<Project, 'mondayId'> | undefined, field: ProjectFieldKey, live: boolean): boolean =>
-  live && Boolean(project?.mondayId) && OWNED.has(field)
+/** True when saving this field on this project also writes it to monday.com. */
+export const pushesToMonday = (project: Pick<Project, 'mondayId'> | undefined, field: ProjectFieldKey | 'title', live: boolean): boolean =>
+  live && Boolean(project?.mondayId) && (field === 'title' || SYNCED.has(field))
 
-/** Pillars, initiatives and projects that came from monday are managed there while the sync is live. */
+/** Linked pillars, initiatives and projects cannot be deleted here while the sync is live: monday would bring them back. */
 export const structureLocked = (record: { mondayId?: string } | undefined, live: boolean): boolean =>
   live && Boolean(record?.mondayId)
 
@@ -29,8 +31,16 @@ export const mondayItemUrl = (project: Pick<Project, 'mondayId' | 'mondayBoardId
     ? `${baseUrl.replace(/\/+$/, '')}/boards/${project.mondayBoardId}/pulses/${project.mondayId}`
     : ''
 
-export const structureMessage = (what: string): string =>
-  `${what} are managed in monday.com. Add or change them there and the next sync brings them in.`
+/** '' or the address, when it is one a browser can safely open (http or https). */
+export const safeWebUrl = (value: string | undefined): string => {
+  const text = (value ?? '').trim()
+  if (!text) return ''
+  try {
+    return ['http:', 'https:'].includes(new URL(text).protocol) ? text : ''
+  } catch {
+    return ''
+  }
+}
 
-export const ownedMessage = (label: string): string =>
-  `${label} comes from monday.com. Change it there and the next sync brings it in.`
+export const structureMessage = (what: string): string =>
+  `${what} that are linked to monday.com cannot be deleted here. Remove them in monday.com, then run a retire sync from Admin.`

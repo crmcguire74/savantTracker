@@ -143,7 +143,7 @@ describe('retire plan', () => {
     expect(owl.issues).toEqual([ISSUE])
     expect(owl.planLink).toBe('https://plan.example/owl')
     expect(owl.decisionOutcome).toBe('Approved by SteerCo')
-    expect(TRACKER_ONLY_FIELDS).toEqual(['issues', 'planLink', 'decisionOutcome'])
+    expect(TRACKER_ONLY_FIELDS).toEqual(['issues', 'planLink', 'decisionOutcome', 'mondayBoardUrl'])
   })
 
   it('does not overwrite tracker-only data the surviving project already has', () => {

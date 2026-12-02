@@ -1,14 +1,18 @@
-// 🔒 Server-side lock for records that monday owns.
+// 🔒 Server-side lock for records that are linked to monday.
 //
-// While the server pulls live from monday, a write to the tracker state may not change:
+// While the server pulls live from monday, a change to a linked record has to reach monday too.
+// Those changes go through the structure routes (/api/structure/..., writeback.js), which write
+// monday first and the tracker second. A plain write of the tracker state document skips monday,
+// so it may not change:
 //   - the 17 synced fields on a linked project,
 //   - a linked project's title or initiative,
 //   - a linked initiative's title or pillar,
 //   - a linked pillar's title,
 //   - the existence of any linked pillar, initiative or project,
 //   - the list of pillars, initiatives or projects (nothing new without a monday link).
-// The sync itself writes straight to the store, so it never passes through this check.
-// The browser already declines these edits; this is the check that holds when it does not.
+// The sync and the structure routes write straight to the store, so they never pass through this
+// check. The browser sends these edits to the structure routes; this is the check that holds when
+// a stale tab or another client does not.
 //
 // Pure function, no I/O, inputs never touched.
 

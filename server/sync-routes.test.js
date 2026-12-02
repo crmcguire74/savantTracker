@@ -161,11 +161,15 @@ describe('admin sync routes', () => {
 })
 
 describe('structure routes', () => {
-  it('lets only admins create, and says 501 when monday is not live', async () => {
+  it('lets only admins create pillars and initiatives, lets editors create projects, and says 501 when monday is not live', async () => {
     expect((await call('/api/structure/pillars', { body: { title: 'X' } })).status).toBe(401)
     expect((await call('/api/structure/pillars', { headers: EDITOR, body: { title: 'X' } })).status).toBe(403)
     expect((await call('/api/structure/initiatives', { headers: EDITOR, body: { title: 'X' } })).status).toBe(403)
-    expect((await call('/api/structure/projects', { headers: EDITOR, body: { title: 'X' } })).status).toBe(403)
+    expect((await call('/api/structure/projects', { headers: as('Tracker.Viewer'), body: { title: 'X' } })).status).toBe(403)
+    // An editor gets past the role check; what stops this call is monday not being connected.
+    const asEditor = await call('/api/structure/projects', { headers: EDITOR, body: { title: 'X' } })
+    expect(asEditor.status).toBe(501)
+    expect((await asEditor.json()).error).toMatch(/not connected/)
     const offline = await call('/api/structure/pillars', { headers: ADMIN, body: { title: 'X' } })
     expect(offline.status).toBe(501)
     expect((await offline.json()).error).toMatch(/not connected/)
@@ -179,5 +183,18 @@ describe('structure routes', () => {
     expect(ok.status).toBe(200)
     expect((await store.readDocument('tracker.state')).doc.value.pillars[0].owner).toBe('Pat Owner')
     expect((await call('/api/structure/pillars/nope', { method: 'PATCH', headers: EDITOR, body: { owner: 'x' } })).status).toBe(404)
+  })
+  it('lets editors update a project, checks the values, and turns away viewers', async () => {
+    const project = (await store.readDocument('tracker.state')).doc.value.projects[0]
+    const patch = (headers, body) => call(`/api/structure/projects/${project.id}`, { method: 'PATCH', headers, body })
+    expect((await patch(as('Tracker.Viewer'), { rag: 'red' })).status).toBe(403)
+    expect((await patch(as('Tracker.Executive'), { rag: 'red' })).status).toBe(403)
+    expect((await patch(EDITOR, { rag: 'purple' })).status).toBe(400)
+    expect((await patch(EDITOR, { mondayBoardUrl: 'javascript:alert(1)' })).status).toBe(400)
+    const ok = await patch(EDITOR, { rag: 'red', mondayBoardUrl: 'https://savant.monday.com/boards/42' })
+    expect(ok.status).toBe(200)
+    const saved = (await store.readDocument('tracker.state')).doc.value.projects[0]
+    expect(saved).toMatchObject({ rag: 'red', mondayBoardUrl: 'https://savant.monday.com/boards/42' })
+    expect((await call('/api/structure/projects/nope', { method: 'PATCH', headers: EDITOR, body: { rag: 'red' } })).status).toBe(404)
   })
 })

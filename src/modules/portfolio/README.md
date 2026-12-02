@@ -2,7 +2,7 @@
 
 The landing page: every pillar, initiative and project, in four layouts.
 
-- **Create (Admins).** **+** on the Pillars card, **+ Initiative** beside a pillar, **+ Add project** inside an initiative (`isAdmin`). While the monday.com sync is live (`mondayLive`), `actions.addPillar` / `addInitiative` / `addProject` go through the server, which creates the record in monday.com first and saves it already linked (README, Write-back).
+- **Create.** Admins: **+** on the Pillars card and **+ Initiative** beside a pillar (`isAdmin`). Admins and Editors (project owners): **+ Add project** inside an initiative (`canWrite`); the form also takes an optional monday.com board link. While the monday.com sync is live (`mondayLive`), `actions.addPillar` / `addInitiative` / `addProject` go through the server, which creates the record in monday.com first and saves it already linked (README, Write-back).
 - **Edit (Admins and Editors).** The pencil beside a pillar edits its name and owner. **Edit initiative** edits the name, pillar, scope statement, business owner, delivery owner and start and end quarter (`canWrite`). On a record **Linked to monday.com**, a new name or pillar goes to monday.com first; the other fields are stored in the tracker. The pillar picker offers only linked pillars for a linked initiative.
 - **Delete.** Only records not linked to monday.com (`structureLocked`).
 - Forms wait for the save: **Saving…**, close on success, stay open with a toast on failure.

@@ -27,7 +27,7 @@ OUT = sys.argv[2]
 PROJECT_DEFAULTS = {
     "initiativeId": "", "title": "", "businessOwner": "", "executionOwner": "",
     "projectManager": "", "scope": "", "trending": "stable", "phase": "",
-    "planLink": "", "startDate": "", "originalEndDate": "", "forecastEndDate": "",
+    "planLink": "", "mondayBoardUrl": "", "startDate": "", "originalEndDate": "", "forecastEndDate": "",
     "nextMilestone": "", "nextMilestoneDate": "", "keyRisk": "", "decisionNeeded": "",
     "decisionOutcome": "", "rag": "green", "progress": 0, "updatedAt": "",
     "updatedById": "", "updatedByName": "",

@@ -2,10 +2,12 @@
 // the things people do often (resolve an issue, record a decision, move the
 // phase) and in the "Update project" drawer for everything else. Every edit
 // goes through updateProjectField with the value the field started from,
-// which is what lets the tracker detect a concurrent edit.
+// which is what lets the tracker detect a concurrent edit. Project owners
+// update here: on a project linked to monday.com, each save is written to
+// monday.com first (useTracker decides), so nothing on this page is locked.
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { EditableDate, EditableText, EditableTextArea, ProgressControl, ageLabel, Drawer, EmptyState, formatLogValue, RAG_KEYS, Tag, usePlatform, Icon, formatDay, FIELD_LABELS, PHASE, PHASE_SEQUENCE, RAG, SEVERITY, TREND, VALIDATION, dateOnly, daysSince, pillarLabel, slipDays, isStale, needsDecision, ownedByMonday, type Phase, type Project, type ProjectFieldKey, type ProjectFieldValue, type RagStatus, type Severity, type Trend, type Validation } from '@sdk'
+import { EditableDate, EditableText, EditableTextArea, ProgressControl, ageLabel, Drawer, EmptyState, formatLogValue, RAG_KEYS, Tag, usePlatform, Icon, formatDay, FIELD_LABELS, PHASE, PHASE_SEQUENCE, RAG, SEVERITY, TREND, VALIDATION, dateOnly, daysSince, pillarLabel, slipDays, isStale, needsDecision, pushesToMonday, safeWebUrl, type Phase, type Project, type ProjectFieldKey, type ProjectFieldValue, type RagStatus, type Severity, type Trend, type Validation } from '@sdk'
 
 const PHASES = Object.keys(PHASE) as Exclude<Phase, ''>[]
 const VALIDATIONS = Object.keys(VALIDATION) as Exclude<Validation, ''>[]
@@ -29,6 +31,7 @@ export function ProjectView(props: { id: string }) {
   const context = contextOf(project)
   const stale = isStale(project, tracker.settings.staleThresholdDays)
   const age = daysSince(project.updatedAt)
+  const boardUrl = safeWebUrl(project.mondayBoardUrl)
 
   return (
     <div className="page">
@@ -78,6 +81,11 @@ export function ProjectView(props: { id: string }) {
             {project.planLink && (
               <a className="tag tag-accent" href={project.planLink} target="_blank" rel="noopener noreferrer">
                 Project plan <Icon.External size={12} />
+              </a>
+            )}
+            {boardUrl && (
+              <a className="tag tag-accent" href={boardUrl} target="_blank" rel="noopener noreferrer" title="The project's board on monday.com">
+                monday.com board <Icon.External size={12} />
               </a>
             )}
           </div>
@@ -162,16 +170,8 @@ function useFieldUpdater(project: Project) {
   }
 }
 
-/** True for a field monday owns on this project while the sync is live. The tracker refuses those edits. */
-function useOwnedByMonday(project: Project) {
-  const { mondayLive } = usePlatform()
-  return (field: ProjectFieldKey) => ownedByMonday(project, field, mondayLive)
-}
-
 function PhaseStepper({ project }: { project: Project }) {
-  const { canWrite: allowed } = usePlatform()
-  const owned = useOwnedByMonday(project)('phase')
-  const canWrite = allowed && !owned
+  const { canWrite } = usePlatform()
   const update = useFieldUpdater(project)
   const multi = project.phase === 'multi_phase'
   const current = PHASE_SEQUENCE.findIndex((phase) => phase === project.phase)
@@ -227,8 +227,7 @@ function PhaseStepper({ project }: { project: Project }) {
 }
 
 function DecisionCard({ project }: { project: Project }) {
-  const { canWrite, tracker, mondayLive } = usePlatform()
-  const askLocked = mondayLive && Boolean(project.mondayId)
+  const { canWrite, tracker } = usePlatform()
   const { actions } = tracker
   const [mode, setMode] = useState<'idle' | 'record' | 'raise'>('idle')
   const [draft, setDraft] = useState('')
@@ -300,13 +299,10 @@ function DecisionCard({ project }: { project: Project }) {
               Record the decision
             </button>
           )}
-          {(!asked || decided) && !askLocked && (
+          {(!asked || decided) && (
             <button type="button" className="btn btn-ghost sm" onClick={() => setMode('raise')}>
               {asked ? 'Request a new decision' : 'Request a decision'}
             </button>
-          )}
-          {(!asked || decided) && askLocked && (
-            <span className="muted small">Decision requests come from monday.com. Add the ask there. You can still record the outcome here.</span>
           )}
           {decided && asked && (
             <span className="muted small">Requesting a new decision keeps this one in the change log.</span>
@@ -483,8 +479,8 @@ function RecentChanges({ project }: { project: Project }) {
 
 function UpdateDrawer({ project, onClose }: { project: Project; onClose: () => void }) {
   const update = useFieldUpdater(project)
-  const isLocked = useOwnedByMonday(project)
-  const anyLocked = isLocked('rag')
+  const { tracker, mondayLive } = usePlatform()
+  const linked = pushesToMonday(project, 'rag', mondayLive)
 
   return (
     <Drawer
@@ -501,11 +497,19 @@ function UpdateDrawer({ project, onClose }: { project: Project; onClose: () => v
     >
       <h2 className="drawer-title">Update project</h2>
       <p className="muted">{project.title}</p>
-      {anyLocked && (
+      {linked && (
         <p className="muted small" role="note">
-          Greyed-out fields come from monday.com. Change them there and the next sync brings them in. Issues, the decision outcome and the plan link save here.
+          Each change is saved to monday.com first, then here, so the two stay in step. Issues, the decision made, the plan link and the monday.com board link are kept in WiseTrack only.
         </p>
       )}
+
+      <fieldset className="form-section">
+        <legend>Project</legend>
+        <label className="field">
+          <span>Project name</span>
+          <EditableText value={project.title} onCommit={(value) => void tracker.actions.renameProject(project.id, value)} />
+        </label>
+      </fieldset>
 
       <fieldset className="form-section">
         <legend>Status</legend>
@@ -517,7 +521,7 @@ function UpdateDrawer({ project, onClose }: { project: Project; onClose: () => v
               role="radio"
               aria-checked={project.rag === key}
               className={`rag-option rag-${key}${project.rag === key ? ' active' : ''}`}
-              disabled={isLocked('rag')} onClick={() => project.rag !== key && update('rag', key)}
+              onClick={() => project.rag !== key && update('rag', key)}
             >
               <span className={`dot dot-${key}`} /> {RAG[key].label}
             </button>
@@ -526,7 +530,7 @@ function UpdateDrawer({ project, onClose }: { project: Project; onClose: () => v
         <div className="form-grid three">
           <label className="field">
             <span>{FIELD_LABELS.trending}</span>
-            <select className="select" value={project.trending} disabled={isLocked('trending')} onChange={(event) => update('trending', event.target.value as Trend)}>
+            <select className="select" value={project.trending} onChange={(event) => update('trending', event.target.value as Trend)}>
               {(Object.keys(TREND) as Trend[]).map((key) => (
                 <option key={key} value={key}>
                   {TREND[key].symbol} {TREND[key].label}
@@ -536,7 +540,7 @@ function UpdateDrawer({ project, onClose }: { project: Project; onClose: () => v
           </label>
           <label className="field">
             <span>{FIELD_LABELS.phase}</span>
-            <select className="select" value={project.phase} disabled={isLocked('phase')} onChange={(event) => update('phase', event.target.value as Phase)}>
+            <select className="select" value={project.phase} onChange={(event) => update('phase', event.target.value as Phase)}>
               <option value="">No phase</option>
               {PHASES.map((key) => (
                 <option key={key} value={key}>
@@ -547,7 +551,7 @@ function UpdateDrawer({ project, onClose }: { project: Project; onClose: () => v
           </label>
           <label className="field">
             <span>{FIELD_LABELS.validation}</span>
-            <select className="select" value={project.validation} disabled={isLocked('validation')} onChange={(event) => update('validation', event.target.value as Validation)}>
+            <select className="select" value={project.validation} onChange={(event) => update('validation', event.target.value as Validation)}>
               <option value="">Not set</option>
               {VALIDATIONS.map((key) => (
                 <option key={key} value={key}>
@@ -557,7 +561,7 @@ function UpdateDrawer({ project, onClose }: { project: Project; onClose: () => v
             </select>
           </label>
         </div>
-        <ProgressControl value={project.progress} disabled={isLocked('progress')} onCommit={(value) => update('progress', value)} />
+        <ProgressControl value={project.progress} onCommit={(value) => update('progress', value)} />
       </fieldset>
 
       <fieldset className="form-section">
@@ -565,11 +569,11 @@ function UpdateDrawer({ project, onClose }: { project: Project; onClose: () => v
         <div className="form-grid wide-first">
           <label className="field">
             <span>{FIELD_LABELS.nextMilestone}</span>
-            <EditableText value={project.nextMilestone} disabled={isLocked('nextMilestone')} onCommit={(value) => update('nextMilestone', value)} />
+            <EditableText value={project.nextMilestone} onCommit={(value) => update('nextMilestone', value)} />
           </label>
           <label className="field">
             <span>Date</span>
-            <EditableDate value={project.nextMilestoneDate} disabled={isLocked('nextMilestoneDate')} onCommit={(value) => update('nextMilestoneDate', value)} />
+            <EditableDate value={project.nextMilestoneDate} onCommit={(value) => update('nextMilestoneDate', value)} />
           </label>
         </div>
       </fieldset>
@@ -581,16 +585,16 @@ function UpdateDrawer({ project, onClose }: { project: Project; onClose: () => v
           <EditableTextArea
             value={project.dependencies}
             placeholder="Teams, vendors or other projects this one is waiting on"
-            disabled={isLocked('dependencies')} onCommit={(value) => update('dependencies', value)}
+            onCommit={(value) => update('dependencies', value)}
           />
         </label>
         <label className="field">
           <span>{FIELD_LABELS.keyRisk}</span>
-          <EditableTextArea value={project.keyRisk} placeholder="Why the status is what it is" disabled={isLocked('keyRisk')} onCommit={(value) => update('keyRisk', value)} />
+          <EditableTextArea value={project.keyRisk} placeholder="Why the status is what it is" onCommit={(value) => update('keyRisk', value)} />
         </label>
         <label className="field">
           <span>Decision needed from leadership</span>
-          <EditableTextArea value={project.decisionNeeded} placeholder="The specific ask, if any" disabled={isLocked('decisionNeeded')} onCommit={(value) => update('decisionNeeded', value)} />
+          <EditableTextArea value={project.decisionNeeded} placeholder="The specific ask, if any" onCommit={(value) => update('decisionNeeded', value)} />
         </label>
         <label className="field">
           <span>{FIELD_LABELS.decisionOutcome}</span>
@@ -607,15 +611,15 @@ function UpdateDrawer({ project, onClose }: { project: Project; onClose: () => v
         <div className="form-grid three">
           <label className="field">
             <span>{FIELD_LABELS.businessOwner}</span>
-            <EditableText value={project.businessOwner} disabled={isLocked('businessOwner')} onCommit={(value) => update('businessOwner', value)} />
+            <EditableText value={project.businessOwner} onCommit={(value) => update('businessOwner', value)} />
           </label>
           <label className="field">
             <span>{FIELD_LABELS.executionOwner}</span>
-            <EditableText value={project.executionOwner} disabled={isLocked('executionOwner')} onCommit={(value) => update('executionOwner', value)} />
+            <EditableText value={project.executionOwner} onCommit={(value) => update('executionOwner', value)} />
           </label>
           <label className="field">
             <span>{FIELD_LABELS.projectManager}</span>
-            <EditableText value={project.projectManager} disabled={isLocked('projectManager')} onCommit={(value) => update('projectManager', value)} />
+            <EditableText value={project.projectManager} onCommit={(value) => update('projectManager', value)} />
           </label>
         </div>
       </fieldset>
@@ -625,15 +629,15 @@ function UpdateDrawer({ project, onClose }: { project: Project; onClose: () => v
         <div className="form-grid three">
           <label className="field">
             <span>{FIELD_LABELS.startDate}</span>
-            <EditableDate value={project.startDate} disabled={isLocked('startDate')} onCommit={(value) => update('startDate', value)} />
+            <EditableDate value={project.startDate} onCommit={(value) => update('startDate', value)} />
           </label>
           <label className="field">
             <span>{FIELD_LABELS.originalEndDate}</span>
-            <EditableDate value={project.originalEndDate} disabled={isLocked('originalEndDate')} onCommit={(value) => update('originalEndDate', value)} />
+            <EditableDate value={project.originalEndDate} onCommit={(value) => update('originalEndDate', value)} />
           </label>
           <label className="field">
             <span>{FIELD_LABELS.forecastEndDate}</span>
-            <EditableDate value={project.forecastEndDate} disabled={isLocked('forecastEndDate')} onCommit={(value) => update('forecastEndDate', value)} />
+            <EditableDate value={project.forecastEndDate} onCommit={(value) => update('forecastEndDate', value)} />
           </label>
         </div>
       </fieldset>
@@ -649,12 +653,17 @@ function UpdateDrawer({ project, onClose }: { project: Project; onClose: () => v
             maxLength={250}
             rows={3}
             placeholder="One to two sentences describing what this project covers"
-            disabled={isLocked('scope')} onCommit={(value) => update('scope', value)}
+            onCommit={(value) => update('scope', value)}
           />
         </label>
         <label className="field">
           <span>Detailed project plan link</span>
           <EditableText value={project.planLink} placeholder="https://…" onCommit={(value) => update('planLink', value)} />
+        </label>
+        <label className="field">
+          <span>{FIELD_LABELS.mondayBoardUrl}</span>
+          <EditableText value={project.mondayBoardUrl ?? ''} placeholder="https://…monday.com/boards/…" onCommit={(value) => update('mondayBoardUrl', value.trim())} />
+          <span className="muted small">Paste the address of this project’s board on monday.com. It shows as a “monday.com board” link on the project page.</span>
         </label>
       </fieldset>
     </Drawer>
@@ -709,7 +718,7 @@ function ProjectSettingsMenu({ project, onClose }: { project: Project; onClose: 
         <div className="menu" role="menu">
           <div className="menu-label">Project settings</div>
           {managed ? (
-            <div className="menu-label">Managed in monday.com. Remove it there.</div>
+            <div className="menu-label">Linked to monday.com. To delete it, remove it in monday.com.</div>
           ) : (
             <button type="button" role="menuitem" className="menu-item danger" onClick={confirmDelete}>
               <Icon.Trash size={16} /> Delete project…

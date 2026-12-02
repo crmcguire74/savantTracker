@@ -58,8 +58,9 @@ export function PortfolioView(props: { layout: PortfolioLayout; pillar?: string;
 function Ledger(props: { pillarId?: string; initiativeId?: string }) {
   const { tracker, mondayLive, isAdmin, navigate, filters, setFilters, matches, ask } = usePlatform()
   const { state, actions } = tracker
-  // Admins create pillars, initiatives and projects. While monday is live the server creates them in
-  // monday first, so the next pull finds them already linked.
+  // Admins create pillars and initiatives; editors (project owners) add projects to an initiative
+  // that exists. While monday is live the server creates them in monday first, so the next pull
+  // finds them already linked.
   const canAddStructure = isAdmin
   const customOrder = tracker.pillarOrder
   const [reordering, setReordering] = useState(false)
@@ -325,7 +326,7 @@ function PillarDetail(props: { pillar: Pillar; index: number; focusInitiative?: 
 }
 
 function InitiativeRow(props: { initiative: Initiative; expanded: boolean; onToggle: () => void }) {
-  const { tracker, canWrite, mondayLive, isAdmin, ask } = usePlatform()
+  const { tracker, canWrite, mondayLive, ask } = usePlatform()
   const { state, actions } = tracker
   const { initiative } = props
   const initiativeManaged = mondayLive && Boolean(initiative.mondayId)
@@ -404,11 +405,9 @@ function InitiativeRow(props: { initiative: Initiative; expanded: boolean; onTog
           )}
           {canWrite && !addingProject && (
             <div className="initiative-foot">
-              {isAdmin && (
-                <button type="button" className="btn btn-ghost sm" onClick={() => setAddingProject(true)}>
-                  <Icon.Plus size={15} /> Add project
-                </button>
-              )}
+              <button type="button" className="btn btn-ghost sm" onClick={() => setAddingProject(true)}>
+                <Icon.Plus size={15} /> Add project
+              </button>
               <span className="spacer" />
               {initiativeManaged && <span className="muted small">Linked to monday.com</span>}
               <button type="button" className="btn btn-quiet sm" onClick={() => setEditing(true)}>
