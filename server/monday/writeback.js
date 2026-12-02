@@ -734,7 +734,7 @@ export function createWriteback({
       if (linked && forMonday.length > 0) {
         const boardId = project.mondayBoardId || current.initiatives.find((initiative) => initiative.id === project.initiativeId)?.mondayBoardId
         if (!boardId) {
-          throw new StructureError(`"${project.title}" has no monday.com board on record yet. Run a monday sync from Admin, then try again.`, 409)
+          throw new StructureError(`"${project.title}" has no monday.com board on record yet. Ask an Admin to run a monday sync from the PMO page, then try again.`, 409)
         }
         pushed = await cellsFor(boardId, forMonday, patch)
         if (Object.keys(pushed.values).length > 0) {

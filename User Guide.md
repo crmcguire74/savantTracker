@@ -30,7 +30,7 @@ If you see a **no role** page, you have not been added to a tracker group yet. A
 
 ### The screen
 
-- **Left menu.** Portfolio, Board, Timeline, My work, Workload, Admin, Access, Settings and Help. You see only the pages your role may open. On a phone the menu moves to the bottom.
+- **Left menu.** Portfolio, Board, Timeline, My work, Workload, PMO, Access, Settings and Help. You see only the pages your role may open. On a short window the menu items move closer together, and if they still do not fit, the menu scrolls up and down. On a phone the menu moves to the bottom.
 - **Top bar.**
   - **monday data as of ...** shows when the tracker last pulled from monday.com. It turns amber when the data is more than a day old or the last pull failed. It hides on narrow windows.
   - **Three colored numbers** count your projects by status. A green dot is On track, amber is At risk, red is Off track. Click one to show only those projects. On a narrow window the words hide and the colored dot and number remain.
@@ -50,8 +50,10 @@ Your role decides what you see and what you can change. Roles come from Microsof
 | --- | --- | --- |
 | **Viewer** | Anyone who needs to stay informed | Read Portfolio, Board and Timeline. Open projects. Search, filter and export the reports the role is allowed. |
 | **Executive** | Leadership | Everything a Viewer does, plus the Leadership brief, Pillar pace and Workload. Cannot edit. |
-| **Editor** | Project owners, project managers and the PMO | Everything an Executive does, plus My work and Admin. Updates every project field, decisions and issues. Adds a project to an existing initiative. Edits pillar and initiative details: names, scope statement, owners, quarters and which pillar an initiative sits in. Cannot add pillars or initiatives, or reorder pillars. |
+| **Editor** | Project owners, project managers and the PMO | Everything an Executive does, plus My work and PMO. Updates every project field, decisions and issues. Adds a project to an existing initiative. Edits pillar and initiative details: names, scope statement, owners, quarters and which pillar an initiative sits in. Cannot add pillars or initiatives, or reorder pillars. |
 | **Admin** | Tracker administrators | Everything an Editor does, plus adding pillars and initiatives, Access, the monday.com sync, backups and pillar order. |
+
+**PMO** is the portfolio upkeep page: stale projects, decisions waiting on leadership, recent edits and the monday.com sync status. Editors see it because chasing stale work is their job. Only Admins can run the sync from it.
 
 These are the defaults. An Admin can open or close individual views for a role on the Access page.
 
@@ -135,10 +137,14 @@ Press `/` and type part of a project, an initiative or a person. Choose a result
 
 **Update my projects**
 1. Open **My work**. Resolve finished issues and replace milestones you have hit.
-2. Open a project that changed and click **Update project**. Change whatever moved: the name, status, trend, phase, validation, progress, next milestone, dependencies, key risk, decision needed, owners, dates, scope and links. Changes save as you leave each field.
-3. On the project page you can also click a step in the phase stepper to move the phase.
-4. On a project marked as linked to monday.com, each change is saved to monday.com first and then here. You do not update monday.com as well.
-5. If a message says monday.com did not take the change, nothing was saved. The message gives the reason (see [section 9](#9-questions-and-problems)).
+2. Open a project that changed and click **Update project**. Change whatever moved: the name, status, trend, phase, validation, progress, next milestone, dependencies, key risk, decision needed, owners, dates, scope and links.
+3. Click **Save**. Nothing is saved until you do. The bottom of the panel counts your unsaved changes.
+4. To back out, click **Cancel**. The close button, the Escape key and a click outside the panel do the same. If you have unsaved changes, the tracker asks before it discards them.
+5. On a project linked to monday.com, **Save** writes all your changes to monday.com first and then here. You do not update monday.com as well.
+6. If a message says monday.com did not take the change, nothing was saved and the panel stays open with your changes. The message gives the reason (see [section 9](#9-questions-and-problems)). Fix it and click **Save** again.
+7. If someone else changed one of the same fields while your panel was open, nothing is saved and the panel names the fields. Click **Save** again to keep your values, or **Cancel** to keep theirs.
+
+Some things on the project page save at once, with no Save button: a click on the phase stepper, **Request a decision**, **Record the decision**, and adding or resolving an issue. Use the change log to undo those.
 
 **Project manager** is a people field in monday.com. Type the name exactly as monday.com shows it. Put commas between several names.
 
@@ -153,11 +159,11 @@ If the initiative or pillar does not exist yet, ask an Admin to add it. Only Adm
 **Link a project to its monday.com board**
 1. In monday.com, open the project's board and copy the address from your browser.
 2. In the tracker, open the project, click **Update project** and scroll to **Scope and plan**.
-3. Paste the address into **monday.com board link** and leave the field. The address must start with `https://`.
+3. Paste the address into **monday.com board link** and click **Save**. The address must start with `https://`.
 4. A **monday.com board** link now shows beside the status tags on the project page. Clear the field to remove it.
 
 **Request and record a decision**
-1. On the project page, click **Request a decision** and write the question. It appears under **Decisions needed** on Admin and under the **Decisions** filter.
+1. On the project page, click **Request a decision** and write the question. It appears under **Decisions needed** on the PMO page and under the **Decisions** filter.
 2. When leadership decides, open the project and click **Record the decision**.
 
 **Log and close an issue**
@@ -165,7 +171,7 @@ If the initiative or pillar does not exist yet, ask an Admin to add it. Only Adm
 2. Change the severity as things develop. Click **Resolve** when it is fixed.
 
 **Find stale work**
-1. Open **Admin**. **Stale projects** lists the longest quiet ones first.
+1. Open **PMO**. **Stale projects** lists the longest quiet ones first.
 2. Use **Stale for** (30, 60 or 90+ days) and the PM picker to focus.
 3. Open each project and update it, or contact its owner.
 4. On Portfolio, Board or Timeline, use the **Stale** chip to pick an age (7 to 90 days, or your own number) and see only those projects.
@@ -173,6 +179,8 @@ If the initiative or pillar does not exist yet, ask an Admin to add it. Only Adm
 **Undo a mistake**
 1. Open the project's **Change log**.
 2. Find the edit and click **Restore previous**.
+
+**Restore previous** also works after a **Save** in the Update project panel: each field you changed has its own line.
 
 If someone else changed the same field while you were editing, you are asked to keep yours or theirs. The other value stays in the change log.
 
@@ -188,7 +196,7 @@ A record marked **Linked to monday.com** also changes in monday.com when you cha
 ### Admin
 
 **Pull the latest from monday.com**
-1. Open **Admin** and click **Open sync**.
+1. Open **PMO** and click **Open sync**.
 2. Choose **monday.com (live)** and click **Preview**. Read the counts and warnings. Preview saves nothing.
 3. Click **Apply**.
 
@@ -232,7 +240,7 @@ Without a monday.com connection (a test copy), the record is saved in the tracke
 ## 6. Reports, export and the change log
 
 - **Export.** Open your account menu and choose **Export** to download any spreadsheet report your role may use (status register, status by PM, needs attention, decision log, change log) or a full backup.
-- **Change log.** Open it from a project page (that project first, with an **Everything** switch), from your account menu, or from Admin or Settings. Each entry shows what changed, who changed it, when, and the old and new values. Editors can click **Restore previous**.
+- **Change log.** Open it from a project page (that project first, with an **Everything** switch), from your account menu, or from PMO or Settings. Each entry shows what changed, who changed it, when, and the old and new values. Editors can click **Restore previous**.
 - **Pillar one-pager.** Portfolio, Leadership brief, **Open one-pager**.
 
 ## 7. Settings and installing the app
@@ -247,7 +255,7 @@ Without a monday.com connection (a test copy), the record is saved in the tracke
 
 The tracker and monday.com hold the same pillars, initiatives and projects, and they are kept the same in both directions.
 
-- **Update in the tracker.** Project owners update their projects here. When you save a change on a project linked to monday.com, the tracker writes it to monday.com first and then saves it here. If monday.com does not take the change, nothing is saved and a message tells you why.
+- **Update in the tracker.** Project owners update their projects here. In **Update project**, nothing is saved until you click **Save**, and **Cancel** discards your changes. When you save a project linked to monday.com, the tracker writes the changes to monday.com first and then saves them here. If monday.com does not take the change, nothing is saved and a message tells you why.
 - **What is saved to monday.com:** the project name, business owner, delivery owner, project manager, scope, RAG status, trend, phase, validation, progress, start date, original end date, forecast end date, key risk, dependencies, decision needed, next milestone and next milestone date. Also new projects, initiatives and pillars, pillar and initiative names, and moving an initiative to another pillar.
 - **What the tracker keeps to itself:** issues, decision outcomes, plan links and monday.com board links on projects; the owner of each pillar; and the scope statement, business owner, delivery owner, start quarter and end quarter of each initiative. monday.com has no place for these. They live in the tracker's own database and everyone sees them.
 - **Changes made in monday.com.** They still count. The next pull brings them here. If the same field is changed in both places between two pulls, the most recent save to monday.com wins and the change log keeps the other value.
@@ -280,11 +288,15 @@ The tracker and monday.com hold the same pillars, initiatives and projects, and 
 
 **My work is empty.** The tracker matches your name to the owner fields. Pick your name when asked, or use **Not you?**. If your name is spelled differently in monday.com, ask the PMO to align it.
 
-**I cannot see Workload, Admin or Access.** Those views are limited by role. By default Workload is for Admin, Editor and Executive, Admin and My work for Admin and Editor, and Access for Admin only.
+**I cannot see Workload, PMO or Access.** Those views are limited by role. By default Workload is for Admin, Editor and Executive, PMO and My work for Admin and Editor, and Access for Admin only.
+
+**Where did the Admin page go?** It is now called **PMO** in the left menu. It is the same page with the same link and the same access. It is the upkeep page for Editors and Admins (stale projects, waiting decisions, recent edits), so the old name was misleading. Administrator settings are on **Access**.
 
 **A project shows as stale.** Nobody has updated it within the stale threshold. Update the project and the tag clears.
 
-**I made a mistake.** Use the change log and **Restore previous**.
+**Are my changes saved automatically?** Not in **Update project**. Click **Save** to keep them or **Cancel** to drop them. Quick actions on the project page (the phase stepper, decisions and issues) do save at once.
+
+**I made a mistake.** Before you save, click **Cancel**. After you save, use the change log and **Restore previous**.
 
 **The data looks old.** Check **monday data as of**. If it is amber, ask an Admin to pull from monday.com or to check the connection.
 

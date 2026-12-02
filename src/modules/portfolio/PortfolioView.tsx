@@ -218,7 +218,7 @@ function Ledger(props: { pillarId?: string; initiativeId?: string }) {
       <section className="pillar-detail" aria-label={selected ? pillarTitle(selected.title) : 'Pillar'}>
         {!selected ? (
           <EmptyState title="No pillars yet">
-            {canAddStructure ? 'Create a pillar to start organizing initiatives and projects.' : mondayLive ? 'Pillars come from monday.com. Run a sync from Admin.' : 'An admin has not set up the portfolio yet.'}
+            {canAddStructure ? 'Create a pillar to start organizing initiatives and projects.' : mondayLive ? 'Pillars come from monday.com. An Admin runs a sync from the PMO page.' : 'An admin has not set up the portfolio yet.'}
           </EmptyState>
         ) : editingPillar ? (
           <EditPillarForm

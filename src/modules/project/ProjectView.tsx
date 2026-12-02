@@ -1,13 +1,15 @@
 // 📄 Project page. Reads like a status report; editing happens in place for
 // the things people do often (resolve an issue, record a decision, move the
 // phase) and in the "Update project" drawer for everything else. Every edit
-// goes through updateProjectField with the value the field started from,
-// which is what lets the tracker detect a concurrent edit. Project owners
-// update here: on a project linked to monday.com, each save is written to
-// monday.com first (useTracker decides), so nothing on this page is locked.
+// in place goes through updateProjectField with the value the field started
+// from, which is what lets the tracker detect a concurrent edit. The drawer
+// is different: it holds a draft and saves it all at once with updateProject
+// when the person clicks Save, or drops it on Cancel. Project owners update
+// here: on a project linked to monday.com, a save is written to monday.com
+// first (useTracker decides), so nothing on this page is locked.
 
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { EditableDate, EditableText, EditableTextArea, ProgressControl, ageLabel, Drawer, EmptyState, formatLogValue, RAG_KEYS, Tag, usePlatform, Icon, formatDay, FIELD_LABELS, PHASE, PHASE_SEQUENCE, RAG, SEVERITY, TREND, VALIDATION, dateOnly, daysSince, pillarLabel, slipDays, isStale, needsDecision, pushesToMonday, safeWebUrl, type Phase, type Project, type ProjectFieldKey, type ProjectFieldValue, type RagStatus, type Severity, type Trend, type Validation } from '@sdk'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { EditableDate, EditableText, EditableTextArea, ProgressControl, ageLabel, Drawer, EmptyState, formatLogValue, RAG_KEYS, Tag, usePlatform, Icon, formatDay, FIELD_LABELS, PHASE, PHASE_SEQUENCE, RAG, SEVERITY, TREND, VALIDATION, dateOnly, daysSince, pillarLabel, slipDays, isStale, needsDecision, pushesToMonday, safeWebUrl, draftWith, type Phase, type Project, type ProjectDraft, type ProjectDraftKey, type ProjectFieldKey, type ProjectFieldValue, type RagStatus, type Severity, type Trend, type Validation } from '@sdk'
 
 const PHASES = Object.keys(PHASE) as Exclude<Phase, ''>[]
 const VALIDATIONS = Object.keys(VALIDATION) as Exclude<Validation, ''>[]
@@ -477,29 +479,121 @@ function RecentChanges({ project }: { project: Project }) {
   )
 }
 
+/**
+ * The update panel. Edits are held here as a draft and nothing is stored until Save, which sends
+ * every changed field in one go (to monday.com first on a linked project). Cancel, the close
+ * button, Escape and a click outside all discard the draft, after asking when there is one.
+ */
 function UpdateDrawer({ project, onClose }: { project: Project; onClose: () => void }) {
-  const update = useFieldUpdater(project)
-  const { tracker, mondayLive } = usePlatform()
+  const { tracker, mondayLive, ask } = usePlatform()
   const linked = pushesToMonday(project, 'rag', mondayLive)
+  const [draft, setDraft] = useState<ProjectDraft>({})
+  const [busy, setBusy] = useState(false)
+  const [conflicts, setConflicts] = useState<ProjectDraftKey[]>([])
+
+  // Event handlers read these, so a blur followed at once by a click sees the edit the blur made.
+  const draftRef = useRef<ProjectDraft>({})
+  const baselineRef = useRef<ProjectDraft>({})
+  const projectRef = useRef(project)
+  projectRef.current = project
+  const busyRef = useRef(false)
+
+  /** What the form shows: the stored project with the draft on top. */
+  const view = { ...project, ...draft } as Project
+  const changed = Object.keys(draft).length
+
+  const setField = (field: ProjectDraftKey, value: ProjectFieldValue) => {
+    const stored = projectRef.current
+    // Remember what the field showed when it was first touched, to spot someone else's edit at save.
+    if (!(field in baselineRef.current)) baselineRef.current = { ...baselineRef.current, [field]: stored[field] ?? '' }
+    const next = draftWith(draftRef.current, stored, field, value)
+    draftRef.current = next
+    setDraft(next)
+  }
+
+  /** A text field commits when focus leaves it. Do that now, so Save and Cancel see what was typed. */
+  const commitOpenField = () => {
+    const active = document.activeElement
+    if (active instanceof HTMLElement) active.blur()
+  }
+
+  const save = async () => {
+    if (busyRef.current) return
+    commitOpenField()
+    const changes = draftRef.current
+    if (Object.keys(changes).length === 0) {
+      onClose()
+      return
+    }
+    busyRef.current = true
+    setBusy(true)
+    const result = await tracker.actions.updateProject(project.id, changes, baselineRef.current)
+    busyRef.current = false
+    setBusy(false)
+    if (result.status === 'saved') {
+      onClose()
+      return
+    }
+    if (result.status === 'conflict') {
+      // The person has now been told. A second Save keeps their values.
+      baselineRef.current = {}
+      setConflicts(result.fields)
+    }
+  }
+
+  const requestClose = () => {
+    if (busyRef.current) return
+    commitOpenField()
+    const count = Object.keys(draftRef.current).length
+    if (count === 0) {
+      onClose()
+      return
+    }
+    ask({
+      title: 'Discard changes?',
+      message: `You have ${count} unsaved change${count === 1 ? '' : 's'} to “${project.title}”. Nothing has been saved yet.`,
+      confirmLabel: 'Discard changes',
+      onConfirm: onClose,
+    })
+  }
+  // One identity for the life of the panel, so the drawer does not re-run its focus handling on every edit.
+  const closeRef = useRef(requestClose)
+  closeRef.current = requestClose
+  const close = useCallback(() => closeRef.current(), [])
+
+  const fieldName = (field: ProjectDraftKey) => (field === 'title' ? 'Project name' : FIELD_LABELS[field])
 
   return (
     <Drawer
       label={`Update ${project.title}`}
-      onClose={onClose}
+      onClose={close}
       wide
-      header={<span className="muted small">Changes save as you go and are logged.</span>}
+      header={<span className="muted small">Nothing is saved until you click Save.</span>}
       actions={<ProjectSettingsMenu project={project} onClose={onClose} />}
       footer={
-        <button type="button" className="btn btn-primary block" onClick={onClose}>
-          Save and close
-        </button>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void save()}>
+            {busy ? 'Saving…' : 'Save'}
+          </button>
+          <button type="button" className="btn btn-ghost" disabled={busy} onClick={close}>
+            Cancel
+          </button>
+          <span className="muted small" aria-live="polite" style={{ marginLeft: 8 }}>
+            {changed === 0 ? 'No changes yet' : `${changed} unsaved change${changed === 1 ? '' : 's'}`}
+          </span>
+        </div>
       }
     >
       <h2 className="drawer-title">Update project</h2>
       <p className="muted">{project.title}</p>
       {linked && (
         <p className="muted small" role="note">
-          Each change is saved to monday.com first, then here, so the two stay in step. Issues, the decision made, the plan link and the monday.com board link are kept in WiseTrack only.
+          Save writes your changes to monday.com first, then here, so the two stay in step. If monday.com does not take them, nothing is saved. Issues, the decision made, the plan link and the monday.com board link are kept in WiseTrack only.
+        </p>
+      )}
+      {conflicts.length > 0 && (
+        <p className="small" role="alert">
+          While this panel was open, someone else changed {conflicts.map(fieldName).join(', ')}. Nothing was saved. Click Save again to replace their {conflicts.length === 1 ? 'value' : 'values'} with yours, or Cancel to keep theirs.
         </p>
       )}
 
@@ -507,7 +601,7 @@ function UpdateDrawer({ project, onClose }: { project: Project; onClose: () => v
         <legend>Project</legend>
         <label className="field">
           <span>Project name</span>
-          <EditableText value={project.title} onCommit={(value) => void tracker.actions.renameProject(project.id, value)} />
+          <EditableText value={view.title} onCommit={(value) => setField('title', value)} />
         </label>
       </fieldset>
 
@@ -519,9 +613,9 @@ function UpdateDrawer({ project, onClose }: { project: Project; onClose: () => v
               key={key}
               type="button"
               role="radio"
-              aria-checked={project.rag === key}
-              className={`rag-option rag-${key}${project.rag === key ? ' active' : ''}`}
-              onClick={() => project.rag !== key && update('rag', key)}
+              aria-checked={view.rag === key}
+              className={`rag-option rag-${key}${view.rag === key ? ' active' : ''}`}
+              onClick={() => view.rag !== key && setField('rag', key)}
             >
               <span className={`dot dot-${key}`} /> {RAG[key].label}
             </button>
@@ -530,7 +624,7 @@ function UpdateDrawer({ project, onClose }: { project: Project; onClose: () => v
         <div className="form-grid three">
           <label className="field">
             <span>{FIELD_LABELS.trending}</span>
-            <select className="select" value={project.trending} onChange={(event) => update('trending', event.target.value as Trend)}>
+            <select className="select" value={view.trending} onChange={(event) => setField('trending', event.target.value as Trend)}>
               {(Object.keys(TREND) as Trend[]).map((key) => (
                 <option key={key} value={key}>
                   {TREND[key].symbol} {TREND[key].label}
@@ -540,7 +634,7 @@ function UpdateDrawer({ project, onClose }: { project: Project; onClose: () => v
           </label>
           <label className="field">
             <span>{FIELD_LABELS.phase}</span>
-            <select className="select" value={project.phase} onChange={(event) => update('phase', event.target.value as Phase)}>
+            <select className="select" value={view.phase} onChange={(event) => setField('phase', event.target.value as Phase)}>
               <option value="">No phase</option>
               {PHASES.map((key) => (
                 <option key={key} value={key}>
@@ -551,7 +645,7 @@ function UpdateDrawer({ project, onClose }: { project: Project; onClose: () => v
           </label>
           <label className="field">
             <span>{FIELD_LABELS.validation}</span>
-            <select className="select" value={project.validation} onChange={(event) => update('validation', event.target.value as Validation)}>
+            <select className="select" value={view.validation} onChange={(event) => setField('validation', event.target.value as Validation)}>
               <option value="">Not set</option>
               {VALIDATIONS.map((key) => (
                 <option key={key} value={key}>
@@ -561,7 +655,7 @@ function UpdateDrawer({ project, onClose }: { project: Project; onClose: () => v
             </select>
           </label>
         </div>
-        <ProgressControl value={project.progress} onCommit={(value) => update('progress', value)} />
+        <ProgressControl value={view.progress} onCommit={(value) => setField('progress', value)} />
       </fieldset>
 
       <fieldset className="form-section">
@@ -569,11 +663,11 @@ function UpdateDrawer({ project, onClose }: { project: Project; onClose: () => v
         <div className="form-grid wide-first">
           <label className="field">
             <span>{FIELD_LABELS.nextMilestone}</span>
-            <EditableText value={project.nextMilestone} onCommit={(value) => update('nextMilestone', value)} />
+            <EditableText value={view.nextMilestone} onCommit={(value) => setField('nextMilestone', value)} />
           </label>
           <label className="field">
             <span>Date</span>
-            <EditableDate value={project.nextMilestoneDate} onCommit={(value) => update('nextMilestoneDate', value)} />
+            <EditableDate value={view.nextMilestoneDate} onCommit={(value) => setField('nextMilestoneDate', value)} />
           </label>
         </div>
       </fieldset>
@@ -583,25 +677,25 @@ function UpdateDrawer({ project, onClose }: { project: Project; onClose: () => v
         <label className="field">
           <span>{FIELD_LABELS.dependencies}</span>
           <EditableTextArea
-            value={project.dependencies}
+            value={view.dependencies}
             placeholder="Teams, vendors or other projects this one is waiting on"
-            onCommit={(value) => update('dependencies', value)}
+            onCommit={(value) => setField('dependencies', value)}
           />
         </label>
         <label className="field">
           <span>{FIELD_LABELS.keyRisk}</span>
-          <EditableTextArea value={project.keyRisk} placeholder="Why the status is what it is" onCommit={(value) => update('keyRisk', value)} />
+          <EditableTextArea value={view.keyRisk} placeholder="Why the status is what it is" onCommit={(value) => setField('keyRisk', value)} />
         </label>
         <label className="field">
           <span>Decision needed from leadership</span>
-          <EditableTextArea value={project.decisionNeeded} placeholder="The specific ask, if any" onCommit={(value) => update('decisionNeeded', value)} />
+          <EditableTextArea value={view.decisionNeeded} placeholder="The specific ask, if any" onCommit={(value) => setField('decisionNeeded', value)} />
         </label>
         <label className="field">
           <span>{FIELD_LABELS.decisionOutcome}</span>
           <EditableTextArea
-            value={project.decisionOutcome}
+            value={view.decisionOutcome}
             placeholder="Fill in once leadership has decided"
-            onCommit={(value) => update('decisionOutcome', value)}
+            onCommit={(value) => setField('decisionOutcome', value)}
           />
         </label>
       </fieldset>
@@ -611,15 +705,15 @@ function UpdateDrawer({ project, onClose }: { project: Project; onClose: () => v
         <div className="form-grid three">
           <label className="field">
             <span>{FIELD_LABELS.businessOwner}</span>
-            <EditableText value={project.businessOwner} onCommit={(value) => update('businessOwner', value)} />
+            <EditableText value={view.businessOwner} onCommit={(value) => setField('businessOwner', value)} />
           </label>
           <label className="field">
             <span>{FIELD_LABELS.executionOwner}</span>
-            <EditableText value={project.executionOwner} onCommit={(value) => update('executionOwner', value)} />
+            <EditableText value={view.executionOwner} onCommit={(value) => setField('executionOwner', value)} />
           </label>
           <label className="field">
             <span>{FIELD_LABELS.projectManager}</span>
-            <EditableText value={project.projectManager} onCommit={(value) => update('projectManager', value)} />
+            <EditableText value={view.projectManager} onCommit={(value) => setField('projectManager', value)} />
           </label>
         </div>
       </fieldset>
@@ -629,15 +723,15 @@ function UpdateDrawer({ project, onClose }: { project: Project; onClose: () => v
         <div className="form-grid three">
           <label className="field">
             <span>{FIELD_LABELS.startDate}</span>
-            <EditableDate value={project.startDate} onCommit={(value) => update('startDate', value)} />
+            <EditableDate value={view.startDate} onCommit={(value) => setField('startDate', value)} />
           </label>
           <label className="field">
             <span>{FIELD_LABELS.originalEndDate}</span>
-            <EditableDate value={project.originalEndDate} onCommit={(value) => update('originalEndDate', value)} />
+            <EditableDate value={view.originalEndDate} onCommit={(value) => setField('originalEndDate', value)} />
           </label>
           <label className="field">
             <span>{FIELD_LABELS.forecastEndDate}</span>
-            <EditableDate value={project.forecastEndDate} onCommit={(value) => update('forecastEndDate', value)} />
+            <EditableDate value={view.forecastEndDate} onCommit={(value) => setField('forecastEndDate', value)} />
           </label>
         </div>
       </fieldset>
@@ -646,23 +740,23 @@ function UpdateDrawer({ project, onClose }: { project: Project; onClose: () => v
         <legend>Scope and plan</legend>
         <label className="field">
           <span>
-            {FIELD_LABELS.scope} ({project.scope.length}/250)
+            {FIELD_LABELS.scope} ({view.scope.length}/250)
           </span>
           <EditableTextArea
-            value={project.scope}
+            value={view.scope}
             maxLength={250}
             rows={3}
             placeholder="One to two sentences describing what this project covers"
-            onCommit={(value) => update('scope', value)}
+            onCommit={(value) => setField('scope', value)}
           />
         </label>
         <label className="field">
           <span>Detailed project plan link</span>
-          <EditableText value={project.planLink} placeholder="https://…" onCommit={(value) => update('planLink', value)} />
+          <EditableText value={view.planLink} placeholder="https://…" onCommit={(value) => setField('planLink', value)} />
         </label>
         <label className="field">
           <span>{FIELD_LABELS.mondayBoardUrl}</span>
-          <EditableText value={project.mondayBoardUrl ?? ''} placeholder="https://…monday.com/boards/…" onCommit={(value) => update('mondayBoardUrl', value.trim())} />
+          <EditableText value={view.mondayBoardUrl ?? ''} placeholder="https://…monday.com/boards/…" onCommit={(value) => setField('mondayBoardUrl', value.trim())} />
           <span className="muted small">Paste the address of this project’s board on monday.com. It shows as a “monday.com board” link on the project page.</span>
         </label>
       </fieldset>

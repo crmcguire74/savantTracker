@@ -43,4 +43,4 @@ export const safeWebUrl = (value: string | undefined): string => {
 }
 
 export const structureMessage = (what: string): string =>
-  `${what} that are linked to monday.com cannot be deleted here. Remove them in monday.com, then run a retire sync from Admin.`
+  `${what} that are linked to monday.com cannot be deleted here. Remove them in monday.com, then an Admin runs a retire sync from the PMO page.`

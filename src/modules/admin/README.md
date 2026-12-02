@@ -1,4 +1,6 @@
-# Admin module
+# PMO module (id `admin`)
+
+Shown as **PMO** in the menu. It was titled "Admin" until Dec 2026 and renamed because Editors (project owners) open it by default and it holds no administrator settings. The folder, module id, feature key and `#/admin` URL are unchanged, so saved links and access grants still work.
 
 PMO upkeep: decisions waiting and stale counts, stale projects filterable by age and PM, the running decision list, recent activity, and the monday.com sync (status card, the Preview/Apply dialog and the automatic pull interval).
 
@@ -6,7 +8,7 @@ PMO upkeep: decisions waiting and stale counts, stale projects filterable by age
 | --- | --- |
 | Route | `#/admin` |
 | Rail | Yes, position 60 |
-| Access | Feature `admin` ("Admin page"); admin and editor by default. A fresh key, so grants made for the retired Reports page do not carry over |
+| Access | Feature `admin` ("PMO page"); admin and editor by default. A fresh key, so grants made for the retired Reports page do not carry over |
 | Legacy | Declares the `reports` redirect: `#/reports` → `#/admin`, and `#/reports?report=pillar-one-pager&pillar=<id>` → `#/onepager?pillar=<id>` |
 
 ## Files

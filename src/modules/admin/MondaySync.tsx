@@ -1,4 +1,4 @@
-// 🔄 monday.com sync: a status card on the Admin page and the dialog behind it.
+// 🔄 monday.com sync: a status card on the PMO page and the dialog behind it.
 //
 // Works in every build. With a monday token on the server it pulls live. With no token (a test
 // site, or the browser-only build) it replays a capture file or the bundled sample through the

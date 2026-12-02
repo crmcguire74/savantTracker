@@ -1,4 +1,4 @@
-// 🧰 Admin: the PMO's upkeep page. What has gone quiet (filterable by how
+// 🧰 PMO (module id `admin`): the PMO's upkeep page. What has gone quiet (filterable by how
 // long and by PM), the running list of decisions waiting on leadership, the
 // latest edits, and the monday.com sync (a live pull, or a capture file when there is no token). Replaces the
 // old Reports page; spreadsheets now download from Export in the account
@@ -26,7 +26,7 @@ export function AdminView() {
   return (
     <div className="page admin-page">
       <PageHeader
-        eyebrow="Admin"
+        eyebrow="PMO"
         title="Portfolio upkeep"
         sub="What needs chasing: projects that have gone quiet, decisions waiting on leadership, and the latest edits."
       />

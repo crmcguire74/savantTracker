@@ -13,7 +13,8 @@ import { FIELD_LABELS } from '../constants'
 import { TrackerRepository, bundledSnapshot, type SyncInfo } from '../data/repository'
 import { decideDatasetOffer, readMarker, writeMarker, type DatasetOffer } from '../data/dataset'
 import { createMondaySync, type MondaySyncApi } from '../data/mondaySync'
-import { createStructureApi, type StructureApi } from '../data/structureApi'
+import { createStructureApi, type ProjectInput, type StructureApi } from '../data/structureApi'
+import { planProjectUpdate, type ProjectDraft, type ProjectDraftKey, type ProjectUpdateResult } from '../data/projectUpdate'
 import { pushesToMonday, safeWebUrl, structureLocked, structureMessage } from '../data/ownership'
 import type { AppFile } from '../data/appfile'
 import { downloadAppFile, loadAppFile } from '../lib/file-io'
@@ -657,40 +658,81 @@ export function useTracker(identity: Identity, canWrite = true, canAdmin = false
     [persist, appendLog, flash, structureApi, reloadState, createdNotice, failNotice],
   )
 
-  /** Renames a project. On a linked project while monday is live, the monday item is renamed first. */
-  const renameProject = useCallback(
-    async (id: string, title: string): Promise<boolean> => {
-      const base = stateRef.current
-      const before = base.projects.find((project) => project.id === id)
-      const name = title.trim()
-      if (!before || name === before.title) return false
-      if (!canWriteRef.current) {
-        flash({ tone: 'error', message: 'You have view-only access to this tracker.' })
-        return false
+  /**
+   * Saves the Update project panel: every changed field in one go, or nothing.
+   * On a linked project while monday is live the whole change goes through the server, which writes
+   * monday first, then the tracker and the change log. Otherwise it is one save here.
+   * `baseline` holds what each field showed when the person first changed it; a field someone else
+   * has since moved to another value stops the save (see projectUpdate.ts).
+   */
+  const updateProject = useCallback(
+    async (projectId: string, changes: ProjectDraft, baseline: ProjectDraft = {}): Promise<ProjectUpdateResult> => {
+      const failed = (message: string): ProjectUpdateResult => {
+        flash({ tone: 'error', message }, 9000)
+        return { status: 'failed' }
       }
-      if (!name) {
-        flash({ tone: 'error', message: 'A project needs a name.' })
-        return false
+      if (!canWriteRef.current) return failed('You have view-only access to this tracker.')
+      const fresh = (await repository.readState()) ?? stateRef.current
+      const stored = fresh.projects.find((candidate) => candidate.id === projectId)
+      if (!stored) return failed('This project no longer exists. Nothing was saved.')
+
+      const plan = planProjectUpdate(stored, changes, baseline)
+      if (plan.conflicts.length > 0) {
+        setState(fresh)
+        stateRef.current = fresh
+        return { status: 'conflict', fields: plan.conflicts }
       }
-      if (pushesToMonday(before, 'title', runtimeInfo().mondayLive)) {
+      const patch: ProjectDraft = plan.patch.title === undefined ? plan.patch : { ...plan.patch, title: String(plan.patch.title).trim() }
+      const fields = Object.keys(patch) as ProjectDraftKey[]
+      if (fields.length === 0) return { status: 'saved' }
+      if (patch.title === '') return failed('A project needs a name. Nothing was saved.')
+      const boardUrl = String(patch.mondayBoardUrl ?? '').trim()
+      if (boardUrl && !safeWebUrl(boardUrl)) return failed('The monday.com board link must be a web address that starts with https://. Nothing was saved.')
+
+      if (runtimeInfo().mondayLive && stored.mondayId) {
         try {
-          await structureApi.updateProject(id, { title: name })
+          const saved = await structureApi.updateProject(projectId, patch as ProjectInput)
           await reloadState()
-          return true
+          const only = (saved.trackerOnly ?? []).map((field) => FIELD_LABELS[field as ProjectFieldKey] ?? field)
+          flash(
+            only.length > 0
+              ? { tone: 'info', message: `Saved. ${only.join(', ')} ${only.length === 1 ? 'was' : 'were'} saved in WiseTrack only: this project's monday.com board has no column for ${only.length === 1 ? 'it' : 'them'}.` }
+              : { tone: 'success', message: saved.pushedToMonday ? 'Saved to monday.com and WiseTrack.' : 'Saved.' },
+            only.length > 0 ? 9000 : 4500,
+          )
+          return { status: 'saved' }
         } catch (error) {
+          await reloadState().catch(() => undefined)
           failNotice(error)
-          return false
+          return { status: 'failed' }
         }
       }
+
       const next: TrackerState = {
-        ...base,
-        projects: base.projects.map((project) => (project.id === id ? { ...project, title: name, ...stamp(project) } : project)),
+        ...fresh,
+        projects: fresh.projects.map((candidate) => (candidate.id === projectId ? ({ ...candidate, ...patch, ...stamp(candidate) } as Project) : candidate)),
       }
-      if (!(await persist(next))) return false
-      await appendLog({ projectId: id, projectTitle: name, field: 'Title', fieldKey: '', oldValue: before.title, newValue: name })
-      return true
+      if (!(await persist(next))) return { status: 'failed' }
+      const projectTitle = String(patch.title ?? stored.title)
+      // One log line per field, written in order so none overwrites another.
+      await fields.reduce(
+        (done, field) =>
+          done.then(() =>
+            appendLog({
+              projectId,
+              projectTitle,
+              field: field === 'title' ? 'Title' : (FIELD_LABELS[field] ?? field),
+              fieldKey: field,
+              oldValue: String(stored[field] ?? ''),
+              newValue: String(patch[field] ?? ''),
+            }),
+          ),
+        Promise.resolve(),
+      )
+      flash({ tone: 'success', message: 'Saved.' })
+      return { status: 'saved' }
     },
-    [persist, appendLog, stamp, flash, structureApi, reloadState, failNotice],
+    [repository, persist, appendLog, stamp, flash, structureApi, reloadState, failNotice],
   )
 
   const deleteProject = useCallback(
@@ -1044,7 +1086,7 @@ export function useTracker(identity: Identity, canWrite = true, canAdmin = false
       updateInitiative,
       deleteInitiative,
       addProject,
-      renameProject,
+      updateProject,
       deleteProject,
       addIssue,
       toggleIssue,

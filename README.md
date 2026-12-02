@@ -85,7 +85,7 @@ The tracker models strategic initiative governance:
 | [Timeline](src/modules/timeline/README.md) | `#/timeline` | 30 | Twelve-month window with bars, milestones and a today line. |
 | [My work](src/modules/work/README.md) | `#/work?person=…` | 40 | Decisions, issues and milestones you own, with in-place actions. |
 | [Workload](src/modules/workload/README.md) | `#/workload?layout=pm-heatmap` | 50 | Everyone's projects by status and role. PM heat map. |
-| [Admin](src/modules/admin/README.md) | `#/admin` | 60 | PMO upkeep: stale projects, decisions, recent activity, monday.com sync. |
+| [PMO](src/modules/admin/README.md) (module id `admin`) | `#/admin` | 60 | PMO upkeep: stale projects, decisions, recent activity, monday.com sync. Titled "Admin" until Dec 2026; the id, feature key and URL did not change. |
 | [Access](src/modules/access/README.md) | `#/access` | 70 | Who sees which views and reports (admins only). |
 | [Settings](src/modules/settings/README.md) | `#/settings` | 80 | Stale threshold, theme, install and update, import and export. |
 | [Help](src/modules/help/README.md) | `#/help?tab=…&role=…` | 90 | Start here, workflows for each role, FAQ, glossary, and the full User Guide to read, download (web page or Markdown) or print. |
@@ -117,7 +117,7 @@ Admin sees everything. For other roles, each view is a feature that modules decl
 | Board, Timeline, Settings, Help | yes | yes | yes | yes |
 | Workload and PM heat map | yes | yes | yes | no |
 | My work | yes | yes | no | no |
-| Admin page | yes | yes | no | no |
+| PMO page (feature `admin`) | yes | yes | no | no |
 | Access page | yes | no | no | no |
 | Edit projects, and pillar and initiative details (names, scope statement, owners, quarters, pillar) | yes | yes | no | no |
 | Create pillars, initiatives and projects | yes | no | no | no |
@@ -201,7 +201,7 @@ The manifest is loaded eagerly with the shell, so it holds only data, an icon an
 
 In development and tests a bad manifest **throws**, so the mistake is found at the desk. In production the bad module is **left out and reported**, so one broken plug-in cannot stop the app from starting.
 
-From the registry the shell builds the rail (ordered by `navOrder`, filtered by access), the access catalogue, redirects, and the landing page (the first rail module the viewer may open).
+The rail never scrolls sideways: its items are 16px apart on a tall window, move closer in two steps on a shorter one (`max-height` 960px and 860px in `src/styles.css`), and below that the rail scrolls up and down with a thin scrollbar. On a phone it becomes a bottom bar whose items share the width equally. From the registry the shell builds the rail (ordered by `navOrder`, filtered by access), the access catalogue, redirects, and the landing page (the first rail module the viewer may open).
 
 ### The sandbox
 
@@ -636,7 +636,9 @@ Fields stored in the tracker only live in `tracker.state` in Cosmos DB, so every
 
 **How it works** (`server/monday/writeback.js`, routes in `server/app.js`, browser client `src/data/structureApi.ts`, wired in `useTracker`):
 
-1. The browser calls the structure API only when the server is live and the record is linked (or is being created). For a project that means its name and the 17 synced fields (`pushesToMonday` in `src/data/ownership.ts`, used by `commitField` and `renameProject` in `useTracker`). In test mode, for records the tracker made before monday.com was connected, and for tracker-only fields, the change is saved in the browser exactly as before.
+1. The browser calls the structure API only when the server is live and the record is linked (or is being created). For a project that means its name and the 17 synced fields (`pushesToMonday` in `src/data/ownership.ts`, used by `commitField` in `useTracker`). In test mode, for records the tracker made before monday.com was connected, and for tracker-only fields, the change is saved in the browser exactly as before.
+   - **The Update project drawer saves once, on Save.** It keeps a draft and calls `updateProject` in `useTracker` with every changed field. On a live, linked project the whole change, tracker-only fields included, goes in one `PATCH /api/structure/projects/:id`, so monday.com gets one `change_multiple_column_values` call and a refusal saves nothing at all. Otherwise it is one write of the state document. Cancel discards the draft. `src/data/projectUpdate.ts` (pure, tested) works out which drafted fields really changed and which ones someone else edited meanwhile; a conflict stops the save and the drawer asks the person to confirm.
+   - **Quick actions save at once.** The phase stepper, decisions, issues, a card dragged on the Board and the fields on My work go through `updateProjectField`, one field per call.
 2. The server changes monday.com first. If monday.com refuses, nothing is saved anywhere and the form stays open with the reason.
 3. Then it saves the tracker record, already linked (`mondayId`, plus `mondayBoardId` for a new initiative or project), pinned to the version it read, and retries if someone saved in between. It writes change-log lines with the editor's name. A project update also stamps the project's last-updated time and name, and its log lines carry the field key so **Restore previous** works on them.
 4. The next pull reads back from monday.com exactly what was written, so it changes nothing. The tests assert this for every field type.
@@ -714,7 +716,7 @@ Regenerate it in monday.com, then have someone with Azure access run `./infra/mo
 
 ### Using the sync (admins)
 
-1. Open **Admin**. The monday.com card says **Live** when the token works, **Test mode** when it does not.
+1. Open **PMO**. The monday.com card says **Live** when the token works, **Test mode** when it does not.
 2. Click **Open sync**, then **Test connection**. You should see the service account name and the workspace.
 3. Source: **monday.com (live)**. Click **Preview**. Read the counts and warnings. Preview saves nothing.
 4. Click **Apply**. Check the change log for "monday sync" lines.
@@ -732,7 +734,7 @@ An admin opens **Open sync**, picks **Automatic pulls** (5 minutes to once a day
 - If something changed, it reads the boards and merges. Only changed values are written.
 - It does a full read at least once an hour as a safety net.
 - It never removes records. Removal always needs a person and an approval code.
-- A failed run shows in the top bar for everyone and the reason shows on the Admin card.
+- A failed run shows in the top bar for everyone and the reason shows on the monday.com card of the PMO page.
 - `MONDAY_SYNC_INTERVAL_MINUTES` is the starting value. Once an admin saves a choice in the app, the app setting wins. Keep one web app instance, because each instance would pull.
 
 ### Reference
@@ -983,7 +985,7 @@ npx vitest run src/modules/board      # one module
 | `src/platform/boundaries.test.ts` | The five architecture rules |
 | `src/platform/registry.test.ts`, `location.test.ts` | Validation, strict and forgiving modes, gating, landing page, redirects, URL round-trips |
 | `src/modules/*/…test.tsx` | Module-owned tests through `@sdk/testing` (Board is the reference) |
-| `src/lib`, `src/reports`, `src/data`, `src/storage`, `src/hooks` | Domain logic, reports and access policy, app-file import, storage adapters, PWA |
+| `src/lib`, `src/reports`, `src/data`, `src/storage`, `src/hooks` | Domain logic, reports and access policy, app-file import, storage adapters, PWA. `src/data/projectUpdate.test.ts` covers what a Save of the Update project drawer writes and when it stops for someone else's edit |
 | `src/modules/help/help.test.tsx` | The Help page renders for every role, and its content is complete |
 | `server/server.test.js`, `server/sync-routes.test.js`, `server/monday/*.test.js` | API authentication and authorization, the sync and structure routes, the sync service and scheduler, clearing on blank cells |
 | `server/monday/writeback.test.js` | Write-back against a fake monday.com: create, link-instead-of-duplicate, half-made initiative, a pull racing a create, rename, move, nothing saved when monday.com refuses, and a pull after each write changes nothing. Project updates: each column type (status, date, numbers, text, people), clearing a cell, an option or person monday.com does not have, a board with no column, the change log, and the board-link check |
@@ -1056,6 +1058,7 @@ The production build was also exercised in headless Edge: every rail module rend
 - **Access features declared by modules.** Plugging a module in brings its access controls with it; nothing else is edited.
 - **Strict registry in development, forgiving in production.** Mistakes are loud at the desk and contained in the field.
 - **Project updates happen in WiseTrack (Dec 2026).** Project owners asked for one place to update. The fields are editable in the tracker and each save goes to monday.com first, so monday.com stays a faithful copy without anyone updating it by hand. This replaced the field lock of Nov 2026.
+- **The upkeep page is called PMO, not Admin (Dec 2026).** Editors open it by default, and it holds nothing only an administrator may do, so the old name read as a permissions leak. Only the title and label changed; the module id, feature key and URL stay `admin`.
 - **Project owners are Editors.** The two edit levels reuse the existing Admin and Editor roles. Editors gained one thing (adding a project to an existing initiative); creating pillars and initiatives and ordering pillars stayed Admin-only.
 - **monday.com first, tracker second, for every write-back.** The tracker never holds a linked pillar, initiative or project that monday.com does not, so a pull can always match by link. Creates use the same ids the sync would, and match an existing name before creating. Fields monday.com has no property for stay in the tracker database rather than being forced into an unrelated monday.com column.
 - **A cleared monday.com cell clears the tracker (Nov 2026).** The synced fields mirror monday.com, so "a blank never erases" only left stale decisions and risks behind. Clearing a field in the tracker clears the monday.com cell the same way. RAG, trend and progress keep their last value because the tracker cannot show them empty.

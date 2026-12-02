@@ -110,7 +110,7 @@ export const GUIDES: RoleGuide[] = [
     ],
     cannot: [
       'Edit projects, initiatives or pillars. Ask an Editor or the PMO.',
-      'Open Admin or My work unless your administrator has granted them.',
+      'Open PMO or My work unless your administrator has granted them.',
     ],
     workflows: [
       {
@@ -149,7 +149,7 @@ export const GUIDES: RoleGuide[] = [
     role: 'editor',
     who: 'You are a project owner, a project manager or in the PMO. You keep project information current.',
     can: [
-      'Everything an Executive sees, plus My work and Admin.',
+      'Everything an Executive sees, plus My work and PMO (the upkeep page: stale projects, waiting decisions, recent edits).',
       'Update every project field here: status, trend, phase, progress, owners, dates, scope, milestone, risk, decisions and issues. On a project linked to monday.com, each change is saved to monday.com too.',
       'Add a project to an existing initiative, and paste in the link to its monday.com board.',
       'Edit pillar names and owners, and initiative names, scope statements, owners, quarters and pillar. Name and pillar changes also go to monday.com.',
@@ -170,8 +170,10 @@ export const GUIDES: RoleGuide[] = [
           { text: 'Open My work. It lists the projects you own as business owner, delivery owner or project manager.', link: { module: 'work', label: 'Open My work' } },
           { text: 'If the page asks who you are, pick your name once. Use Not you? if it chose wrong.' },
           { text: 'Open a project and click Update project. Set the status, trend, phase, progress, next milestone, dates, owners and anything else that changed.' },
-          { text: 'Changes save as you leave each field. On a project linked to monday.com, each change goes to monday.com first, so you do not update it there as well.' },
-          { text: 'If a message says monday.com did not take the change, nothing was saved. Read the reason, fix it and try again. Check the recent changes list to confirm.' },
+          { text: 'Click Save. Nothing is saved until you do. Cancel, the close button or the Escape key drops your changes, after asking if you have any.' },
+          { text: 'On a project linked to monday.com, Save writes your changes to monday.com first, so you do not update it there as well.' },
+          { text: 'If a message says monday.com did not take the change, nothing was saved and the panel stays open. Read the reason, fix it and click Save again.' },
+          { text: 'The phase stepper, decisions and issues on the project page save at once, with no Save button.' },
         ],
       },
       {
@@ -193,7 +195,7 @@ export const GUIDES: RoleGuide[] = [
         steps: [
           { text: 'In monday.com, open the project board and copy its address from the browser.' },
           { text: 'In the tracker, open the project and click Update project. Scroll to Scope and plan.' },
-          { text: 'Paste the address into monday.com board link and leave the field. It must start with https://.' },
+          { text: 'Paste the address into monday.com board link and click Save. It must start with https://.' },
           { text: 'A monday.com board link now shows beside the status tags on the project page. Clear the field to remove it.' },
         ],
       },
@@ -203,7 +205,7 @@ export const GUIDES: RoleGuide[] = [
         when: 'A project needs leadership to decide something.',
         steps: [
           { text: 'On the project page, click Request a decision and write the question.' },
-          { text: 'It now appears in Decisions needed on Admin and under the Decisions filter.', link: { module: 'admin', label: 'Open Admin' } },
+          { text: 'It now appears in Decisions needed on the PMO page and under the Decisions filter.', link: { module: 'admin', label: 'Open PMO' } },
           { text: 'When leadership decides, open the project and click Record the decision. The question moves to Decision made.' },
         ],
       },
@@ -221,7 +223,7 @@ export const GUIDES: RoleGuide[] = [
         title: 'Find and fix stale work',
         when: 'You are chasing projects nobody has updated.',
         steps: [
-          { text: 'Open Admin. Stale projects lists the longest quiet ones first.', link: { module: 'admin', label: 'Open Admin' } },
+          { text: 'Open PMO. Stale projects lists the longest quiet ones first.', link: { module: 'admin', label: 'Open PMO' } },
           { text: 'Use Stale for to focus on 30, 60 or 90 days. Use the PM picker to see one person\'s projects.' },
           { text: 'On Portfolio, Board or Timeline, open the Stale chip and pick 7, 14, 30, 60 or 90 days, or Custom days… for your own number.', link: { module: 'board', label: 'Open Board' } },
           { text: 'Open a project and update it. It leaves the list once it has a fresh update.' },
@@ -282,7 +284,7 @@ export const GUIDES: RoleGuide[] = [
         title: 'Pull the latest from monday.com',
         when: 'Someone changed monday.com and you want the tracker to show it now.',
         steps: [
-          { text: 'Open Admin and click Open sync.', link: { module: 'admin', label: 'Open Admin' } },
+          { text: 'Open PMO and click Open sync.', link: { module: 'admin', label: 'Open PMO' } },
           { text: 'Choose Source: monday.com (live). Click Preview. Read the counts and any warnings. Nothing is saved yet.' },
           { text: 'If it looks right, click Apply.' },
         ],
@@ -292,7 +294,7 @@ export const GUIDES: RoleGuide[] = [
         title: 'Set how often the tracker checks monday.com',
         when: 'You want everyone to stay current without pulling by hand.',
         steps: [
-          { text: 'Open Admin, click Open sync, then find Automatic pulls.' },
+          { text: 'Open PMO, click Open sync, then find Automatic pulls.' },
           { text: 'Choose Off, or an interval from 5 minutes to once a day. Click Save.' },
           { text: 'The server checks on that schedule. If monday.com has not changed, nothing is written. Automatic pulls never remove records.' },
           { text: 'Everyone sees "monday data as of" in the top bar, so they know how fresh the data is.' },
@@ -340,13 +342,23 @@ export const FAQ: Faq[] = [
     tags: ['counts', 'dots', 'header', 'rag', 'status'],
   },
   {
+    q: 'Where did the Admin page go?',
+    a: 'It is now called PMO in the left menu. Nothing else changed: same page, same link, same access. The name changed because the page is for portfolio upkeep by Editors and Admins, not for administrator settings. Administrator settings are on the Access page.',
+    tags: ['admin', 'pmo', 'renamed', 'menu', 'missing', 'upkeep'],
+  },
+  {
     q: 'Why can I not edit anything?',
     a: 'Editing needs the Editor or Admin role. Viewers and Executives read only. If you should be able to edit, ask your administrator to add you to the Editors group in Microsoft Entra. The top bar shows "View only" when your role cannot edit.',
     tags: ['edit', 'read only', 'permission', 'role', 'view only'],
   },
   {
+    q: 'Are my changes in Update project saved automatically?',
+    a: 'No. Click Save to keep them. Cancel, the close button, the Escape key or a click outside the panel drops them, and the tracker asks first if you have unsaved changes. Quick actions on the project page are different: a click on the phase stepper, a decision or an issue saves at once.',
+    tags: ['save', 'cancel', 'autosave', 'discard', 'undo', 'update project'],
+  },
+  {
     q: 'Do I update my project here or in monday.com?',
-    a: 'Here. Open the project, click Update project and change what you need. On a project linked to monday.com the tracker saves each change to monday.com first, then here, so both always match. You do not need to update monday.com as well. Issues, the decision made, the plan link and the monday.com board link are kept in the tracker only.',
+    a: 'Here. Open the project, click Update project, change what you need and click Save. On a project linked to monday.com the tracker saves your changes to monday.com first, then here, so both always match. You do not need to update monday.com as well. Issues, the decision made, the plan link and the monday.com board link are kept in the tracker only.',
     tags: ['monday', 'update', 'edit', 'locked', 'read only', 'managed', 'project owner'],
   },
   {
@@ -386,12 +398,12 @@ export const FAQ: Faq[] = [
   },
   {
     q: 'I changed something in monday.com. When does it show here?',
-    a: 'At the next pull. Your administrator sets how often the tracker checks monday.com, and an Admin can pull right away from Admin, Open sync. The top bar shows "monday data as of" with the time of the last good pull.',
+    a: 'At the next pull. Your administrator sets how often the tracker checks monday.com, and an Admin can pull right away from PMO, Open sync. The top bar shows "monday data as of" with the time of the last good pull.',
     tags: ['monday', 'sync', 'delay', 'refresh', 'fresh'],
   },
   {
     q: 'A project was deleted or re-created in monday.com. Why do I see it twice?',
-    a: 'The sync adds and updates on its own but never deletes. A deleted item stays in the tracker, and a re-created one arrives as a new project, so both show for a while. An Admin removes the old one from Admin, Open sync, with Also remove records monday.com does not have. That step shows the list, needs a confirmation and saves a backup first. Issues, decision outcomes and plan links move to the project with the same title. If the project was renamed, they do not move.',
+    a: 'The sync adds and updates on its own but never deletes. A deleted item stays in the tracker, and a re-created one arrives as a new project, so both show for a while. An Admin removes the old one from PMO, Open sync, with Also remove records monday.com does not have. That step shows the list, needs a confirmation and saves a backup first. Issues, decision outcomes and plan links move to the project with the same title. If the project was renamed, they do not move.',
     tags: ['monday', 'duplicate', 'deleted', 'removed', 'renamed', 'retire'],
   },
   {
@@ -411,7 +423,7 @@ export const FAQ: Faq[] = [
   },
   {
     q: 'I cannot see Workload, Admin or Access in the left menu.',
-    a: 'Each view is open to certain roles. By default Workload is open to Admin, Editor and Executive, Admin and My work to Admin and Editor, and Access to Admin only. An Admin can change this on the Access page.',
+    a: 'Each view is open to certain roles. By default Workload is open to Admin, Editor and Executive, PMO and My work to Admin and Editor, and Access to Admin only. An Admin can change this on the Access page.',
     tags: ['menu', 'access', 'missing', 'rail'],
   },
   {
@@ -421,7 +433,7 @@ export const FAQ: Faq[] = [
   },
   {
     q: 'I made a mistake. Can I undo it?',
-    a: 'Yes. Open the change log from the project page, your account menu, Admin or Settings. Find the edit and click Restore previous. Only Editors and Admins can restore.',
+    a: 'Yes. Open the change log from the project page, your account menu, PMO or Settings. Find the edit and click Restore previous. Only Editors and Admins can restore.',
     tags: ['undo', 'restore', 'change log', 'mistake'],
   },
   {
@@ -499,6 +511,7 @@ export const GLOSSARY: Term[] = [
   { term: 'Editor', meaning: 'Project owners, project managers and the PMO. Can update projects, add a project to an existing initiative, and edit pillar and initiative details. Cannot add pillars or initiatives.' },
   { term: 'Executive', meaning: 'Leadership. Reads everything, including executive reports. Cannot edit.' },
   { term: 'Viewer', meaning: 'Reads the portfolio. Cannot edit.' },
+  { term: 'PMO page', meaning: 'The upkeep page in the left menu: stale projects, decisions waiting on leadership, recent edits and the monday.com sync status. Open to Editors and Admins. It was called Admin before December 2026.' },
   { term: 'Access', meaning: 'The admin page where each role is granted or denied each view and report.' },
   { term: 'monday.com sync', meaning: 'A pull from monday.com into the tracker, which brings in changes made there. Changes made in the tracker go the other way as you save them.' },
   { term: 'monday.com board link', meaning: 'A link on a project to its own board in monday.com. A project owner pastes it in. Kept in the tracker only.' },

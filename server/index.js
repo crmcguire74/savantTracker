@@ -63,12 +63,12 @@ const app = createApp({ store, sync })
 const scheduler = startScheduler({ sync })
 const scheduleMinutes = scheduler ? await sync.currentInterval() : 0
 banner.push(
-  sync.live ? '  monday:   live (token set)' : '  monday:   test mode (no token; upload a capture on the Admin screen)',
+  sync.live ? '  monday:   live (token set)' : '  monday:   test mode (no token; upload a capture on the PMO page)',
   !scheduler
     ? '  schedule: off (monday is not live)'
     : scheduleMinutes > 0
       ? `  schedule: every ${scheduleMinutes} minutes, skips when monday is unchanged (never retires)`
-      : '  schedule: off (an admin can turn it on in the Admin screen)',
+      : '  schedule: off (an admin can turn it on from the PMO page)',
 )
 
 app.listen(port, '0.0.0.0', () => {

@@ -605,16 +605,24 @@ kbd {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
-  padding: 16px 0;
+  gap: 16px;
+  padding: 18px 0;
+  /* The rail never scrolls sideways. When the window is too short for every item it scrolls up and
+     down with a thin bar. The items are as wide as the space left (not a fixed 76px), so the bar
+     never squeezes them into a horizontal scroll. */
+  overflow-x: hidden;
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
 }
 .rail-item {
+  flex: none;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 5px;
-  width: 76px;
+  width: 100%;
+  max-width: 76px;
   padding: 6px 0;
   background: none;
   border: 0;
@@ -645,6 +653,39 @@ kbd {
 .rail-item.active .rail-label {
   color: var(--text);
   font-weight: 600;
+}
+
+/* Phones: nine items share the bottom bar, so the labels drop a size to stay whole. */
+@media (max-width: 480px) {
+  .rail .rail-label {
+    font-size: 9px;
+    letter-spacing: -0.02em;
+  }
+  .rail .rail-item {
+    padding: 2px 0;
+  }
+}
+
+/* Shorter windows: bring the items closer in two steps before the rail has to scroll (side rail only). */
+@media (min-width: 761px) and (max-height: 960px) {
+  .rail {
+    gap: 10px;
+    padding: 14px 0;
+  }
+}
+@media (min-width: 761px) and (max-height: 860px) {
+  .rail {
+    gap: 6px;
+    padding: 10px 0;
+  }
+  .rail-item {
+    gap: 3px;
+    padding: 4px 0;
+  }
+  .rail-icon {
+    width: 42px;
+    height: 40px;
+  }
 }
 
 /* banners and toasts */
@@ -2903,13 +2944,15 @@ span.sev-select {
     padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
     border-right: 0;
     border-top: 1px solid var(--border);
-    overflow-x: auto;
+    /* Bottom bar: every item gets an equal share of the width, so it never needs to scroll. */
+    overflow: hidden;
     gap: 0;
   }
   .rail-item {
+    flex: 1 1 0;
     width: auto;
-    min-width: 54px;
-    padding: 2px 4px;
+    min-width: 0;
+    padding: 2px 1px;
     gap: 2px;
   }
   .rail-icon {
@@ -2919,6 +2962,10 @@ span.sev-select {
   }
   .rail-label {
     font-size: 10.5px;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .page {
     padding: 18px 16px 32px;

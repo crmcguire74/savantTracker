@@ -26,7 +26,7 @@ export function SyncFreshness(props: { info: SyncInfo | null; now?: Date }) {
     ? info.checkedUnchanged
       ? 'The app checked monday.com and nothing had changed.'
       : 'The app last pulled changes from monday.com.'
-    : 'The last attempt to read monday.com failed. The numbers may be out of date. An admin can see why on the Admin screen.'
+    : 'The last attempt to read monday.com failed. The numbers may be out of date. An Admin can see why on the PMO page.'
   return (
     <span className={`sync-fresh${stale ? ' stale' : ''}`} title={detail} role="status">
       {text}

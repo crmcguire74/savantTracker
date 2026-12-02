@@ -586,7 +586,7 @@ npm run seed
 
 **WHO:** Chris, signed in as an Admin. **WHERE:** the tracker site.
 
-1. Click **Admin** in the navigation.
+1. Click **PMO** in the navigation (called Admin before Dec 2026).
 2. On the **monday.com sync** card, click **Open sync**.
 3. Click **Test connection**.
 
@@ -666,8 +666,8 @@ Data:
 | Everyone is view-only | Assigned the Viewer role | Check the Role column in Step 4.4 |
 | `AADSTS50011` or sign-in loops | Redirect address mismatch | In Entra ID > App registrations > the tracker > Authentication, the address must be exactly `https://app-owlplan.azurewebsites.net/.auth/login/aad/callback` |
 | Sign-in worked, then stopped months later | The client secret expired | Run Step 4.1 again |
-| Admin screen: "Key Vault reference did not resolve" | The app lacks Key Vault Secrets User, or the vault's private DNS is not linked | Ask Frank to check |
-| Admin screen: "Live, unreachable" | The app cannot reach api.monday.com | Frank runs `--add-nat` (Step 8), or monday is down. Use a capture file meanwhile |
+| PMO page: "Key Vault reference did not resolve" | The app lacks Key Vault Secrets User, or the vault's private DNS is not linked | Ask Frank to check |
+| PMO page: "Live, unreachable" | The app cannot reach api.monday.com | Frank runs `--add-nat` (Step 8), or monday is down. Use a capture file meanwhile |
 | Cannot deploy after lockdown | You are not on the VPN | Connect and retry |
 | Shell script: `syntax error near unexpected token` | Windows line endings | In PowerShell: `git add --renormalize .` |
 
@@ -1017,7 +1017,7 @@ You should see:
 
 ```
 ==> Closing the vault again
-Token replaced. The app restarted. Press Test connection on the Admin screen.
+Token replaced. The app restarted. Press Test connection on the PMO page.
 ```
 
 The app restarts for 1 to 2 minutes. That is normal.
